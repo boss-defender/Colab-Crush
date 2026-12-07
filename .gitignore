@@ -1,0 +1,32 @@
+# ── Build inputs and caches — not source ─────────────────────────────────────
+# These are what made this working tree 5 GB and forced Git LFS.
+# build.sh re-creates them under crush-colab/.build on the first build.
+.gomodcache/
+.toolchain/
+.crush/
+
+# ── crush-colab build outputs and caches ─────────────────────────────────────
+crush-colab/.build/
+crush-colab/bin/
+crush-colab/artifacts/
+crush-colab/tmp/
+crush-colab/.toolchain/
+
+# ── Reference checkout ───────────────────────────────────────────────────────
+# Pristine upstream crush source, used as a diff reference while building
+# crush-colab. crush-colab/ is the fork that ships; this is not published.
+crush-main/
+
+# ── Local working notes ──────────────────────────────────────────────────────
+next.txt
+reminder.txt
+loop_issues.txt
+claude-Orchestrating.txt
+
+# ── Defaults ─────────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+node_modules/
+__pycache__/
+*.pyc
+.venv/
