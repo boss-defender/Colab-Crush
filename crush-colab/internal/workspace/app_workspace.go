@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -34,6 +35,11 @@ import (
 type AppWorkspace struct {
 	app   *app.App
 	store *config.ConfigStore
+	// modelSwitchCompactions coalesces switches that arrive while one is
+	// already waiting for the same session's turn to end. The waiting pass
+	// reads the session's model when it runs, so it already targets the
+	// newest selection.
+	modelSwitchCompactions sync.Map
 }
 
 // NewAppWorkspace creates a new AppWorkspace wrapping the given app
@@ -285,30 +291,48 @@ func (w *AppWorkspace) SetSessionModel(ctx context.Context, sessionID string, mo
 	return nil
 }
 
-// modelSwitchCompactRatio is how full the conversation may be of the new
-// model's window before a switch compacts it. A model with room to spare
-// keeps the full transcript.
-const modelSwitchCompactRatio = 0.7
+// modelSwitchMinTokens is the smallest conversation worth re-summarizing on a
+// model switch. Below it the transcript is cheap enough to send whole.
+const modelSwitchMinTokens = 2_000
 
+// compactAfterModelSwitch re-summarizes a session for the model it was just
+// pinned to. The user asked for a switch to always hand the new model a
+// compacted view: a different model has different tokenisation and a different
+// working set, and a transcript that was efficient for the previous one is not
+// automatically efficient for the next. A short conversation is left verbatim.
+//
+// A busy session is compacted as soon as its current turn ends. Waiting here
+// instead of dropping the request is what makes a mid-run switch work: the
+// turn keeps its pinned model, then the next turn starts from a checkpoint
+// written for the new one.
 func (w *AppWorkspace) compactAfterModelSwitch(coord agent.Coordinator, sessionID string, sel config.SelectedModel, used int64) {
 	cfg := w.app.Config()
-	if cfg == nil || sessionID == "" || used == 0 {
+	if cfg == nil || sessionID == "" || used < modelSwitchMinTokens {
 		return
 	}
 	model := cfg.GetModel(sel.Provider, sel.Model)
 	if model == nil || model.ContextWindow <= 0 {
 		return
 	}
-	if used <= int64(float64(model.ContextWindow)*modelSwitchCompactRatio) {
-		return
-	}
-	if coord.IsSessionBusy(sessionID) {
-		// Its own context check at the end of the turn will decide.
+	if _, alreadyRunning := w.modelSwitchCompactions.LoadOrStore(sessionID, struct{}{}); alreadyRunning {
 		return
 	}
 	go func() {
+		defer w.modelSwitchCompactions.Delete(sessionID)
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(context.Background()), 10*time.Minute)
 		defer cancel()
+		// Wait for the turn that was already running when the user switched.
+		// It is pinned to the old model; compacting underneath it would race
+		// its writes.
+		ticker := time.NewTicker(500 * time.Millisecond)
+		defer ticker.Stop()
+		for coord.IsSessionBusy(sessionID) {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
 		if err := coord.Summarize(ctx, sessionID); err != nil {
 			slog.Warn("Could not compact the session for its new model",
 				"session", sessionID, "error", err)

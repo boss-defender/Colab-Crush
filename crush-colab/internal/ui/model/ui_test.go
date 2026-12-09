@@ -347,6 +347,18 @@ type testWorkspace struct {
 	permMode          permission.PermissionMode
 	runHidden         []bool
 	compactCalls      []bool
+	deniedPermissions []permission.PermissionRequest
+	canceledQuestions []string
+}
+
+func (w *testWorkspace) PermissionDeny(perm permission.PermissionRequest) bool {
+	w.deniedPermissions = append(w.deniedPermissions, perm)
+	return true
+}
+
+func (w *testWorkspace) QuestionCancel(batchID string) bool {
+	w.canceledQuestions = append(w.canceledQuestions, batchID)
+	return true
 }
 
 func (w *testWorkspace) Config() *config.Config {

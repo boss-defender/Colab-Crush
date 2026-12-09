@@ -900,6 +900,17 @@
           "description": "Disable automatic conversation summarization",
           "default": false
         },
+        "auto_summarize_threshold": {
+          "type": "integer",
+          "maximum": 99,
+          "minimum": 1,
+          "description": "Percentage of the model's context window that may fill before the conversation is automatically summarized. Unset keeps the default of 85%.",
+          "examples": [
+            85,
+            70,
+            90
+          ]
+        },
         "data_directory": {
           "type": "string",
           "description": "Directory for storing application data. Relative paths are resolved against the working directory; absolute paths are used as-is.",

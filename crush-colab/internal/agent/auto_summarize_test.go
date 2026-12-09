@@ -16,11 +16,10 @@ func TestAutoSummarizeBuffer(t *testing.T) {
 		cw   int64
 		want int64
 	}{
-		// A 90% trigger for a normal window: 98,304 tokens leaves 9,830.
-		{"colab 96k window", 98304, 9830},
-		// 10% of a large window, unchanged by the floor.
-		{"200k window", 200_000, 20_000},
-		// Small windows cannot spare 10% and still summarize: a quarter is
+		// The default trigger is 85%, so a normal window leaves 15%.
+		{"colab 96k window", 98304, 14745},
+		{"200k window", 200_000, 30_000},
+		// Small windows cannot spare 15% and still summarize: a quarter is
 		// the most that can be held back.
 		{"8k window floors at a quarter", 8192, 2048},
 		{"4k window", 4096, 1024},
@@ -30,16 +29,41 @@ func TestAutoSummarizeBuffer(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			require.Equal(t, tt.want, autoSummarizeBuffer(tt.cw))
+			a := &sessionAgent{}
+			require.Equal(t, tt.want, a.autoSummarizeBuffer(tt.cw))
 		})
+	}
+}
+
+func TestAutoSummarizeBufferConfiguredThreshold(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		threshold int
+		cw        int64
+		want      int64
+	}{
+		{70, 200_000, 60_000},
+		{90, 100_000, 10_000},
+		{85, 98304, 14745},
+		{99, 4_096, 40},
+	}
+	for _, tt := range tests {
+		a := &sessionAgent{autoSummarizeThreshold: tt.threshold}
+		require.Equal(t, tt.want, a.autoSummarizeBuffer(tt.cw), "threshold %d%% of %d", tt.threshold, tt.cw)
 	}
 }
 
 func TestAutoSummarizeBufferIsAlwaysLessThanTheWindow(t *testing.T) {
 	t.Parallel()
 	for cw := int64(1); cw <= 1_000_000; cw += 997 {
-		buffer := autoSummarizeBuffer(cw)
+		buffer := (&sessionAgent{}).autoSummarizeBuffer(cw)
 		require.Less(t, buffer, cw, "window %d would compact on the first turn", cw)
+	}
+	for _, threshold := range []int{1, 50, 85, 99} {
+		for cw := int64(1); cw <= 100_000; cw += 997 {
+			buffer := (&sessionAgent{autoSummarizeThreshold: threshold}).autoSummarizeBuffer(cw)
+			require.Less(t, buffer, cw, "threshold %d%% on window %d would compact on the first turn", threshold, cw)
+		}
 	}
 }
 

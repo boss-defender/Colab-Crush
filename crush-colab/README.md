@@ -63,8 +63,8 @@ conversation itself, over your own tunnel.
 
 **To run:**
 
-- Linux (any distribution — Debian, Ubuntu, Fedora, Arch, Kali, Parrot, …) or
-  macOS, on x86-64 or arm64.
+- Linux (any distribution — Debian, Ubuntu, Fedora, Arch, Kali, Parrot, …),
+  macOS, or Windows, on x86-64 or arm64.
 - A Colab notebook serving an OpenAI-compatible `llama-server` behind a
   Cloudflare tunnel, with the tunnel URL.
 - Nothing else. The binary is static, CGO-free, and has no runtime
@@ -74,8 +74,11 @@ conversation itself, over your own tunnel.
 project-local toolchain path (see [Building from source](#building-from-source)),
 so a system Go is optional.
 
-**Windows** is not covered. crush itself supports it and nothing in the Colab
-layer is platform-specific, but this fork has not been built or tested there.
+**Windows** is built by `./build.sh --all` (`crush-colab-windows-amd64.exe` and
+`crush-colab-windows-arm64.exe`). The shell tool uses the same POSIX emulation
+crush uses upstream, so commands written for Linux/macOS work in Windows
+Terminal without a separate PowerShell dialect. Native Windows programs are
+run through `PATH` (`command -v`, `.exe` suffix, case-insensitive lookup).
 
 ---
 
@@ -355,15 +358,37 @@ terminal down mid-task and pick it up later exactly where it stopped.
 The single most important behaviour for long agentic work is that **compacting
 never ends your task.**
 
-- **Auto-compact** runs when a session has used 90% of the model's window, with
-  a floor for very small windows (the summary itself needs room to be written).
-- **On model switch** the conversation is compacted when the new model's window
-  cannot hold it, so switching mid-project works: switch to a bigger model and
-  the full transcript is kept; switch to a smaller one and everything before is
-  summarised first. This runs in the background, so the UI never waits.
+- **Auto-compact** runs when a session has used 85% of the model's window,
+  leaving 15% for the next request and its completion. Set another percentage
+  with `option auto-summarize-threshold 80` in `crush.sh`, or
+  `"auto_summarize_threshold": 80` in `crush.json`. A very small window keeps
+  a floor so the summary request itself still fits.
+- **Compaction keeps the working set.** Recent turns are retained verbatim
+  (sized to the model's window) and only the older region is summarised, so the
+  model resumes the actual steps it was in the middle of instead of somebody
+  else's description of them. A previous checkpoint is merged rather than
+  compressed again.
+- **Stale tool output is pruned from the request**, not from storage. A file
+  read or command output that mattered one step ago stops consuming the window;
+  the tool call stays, so the model can run it again if needed.
+- **The summary request is bounded** to what the remaining window can carry, so
+  compaction cannot fail as "too long" on a nearly full session.
+- **The replaced transcript is kept on disk** under
+  `.crush/compaction/<session>/` (or your data directory), capped at a few
+  files, and the checkpoint records its path. The model can look up an exact
+  error string or file body instead of guessing.
+- **On model switch** a meaningful conversation is re-summarised for the new
+  model in the same session, even if the old window had room; a short chat is
+  kept verbatim. If the old model's turn is still running, compaction waits for
+  it to finish and then prepares the next turn for the new model.
 - **A turn stopped to make room is re-queued inside the same turn**, with the
   same prompt, and carries on from where it was. You do not have to retype
   anything or say "continue".
+- **A response cut off at the output token limit is continued automatically**,
+  bounded to three continuations. A reasoning-heavy quantised model that spends
+  its whole output budget thinking gets a prompt to conclude and answer rather
+  than a silent `TRUNCATED` end. The transcript still shows what happened, with
+  "Response continued" in the banner.
 - **A request the server rejects as too large** is compacted and retried rather
   than surfaced as a failed turn.
 - **After a server switch** the new model receives a continuation prompt that
@@ -670,7 +695,7 @@ did not name.
 
 ```bash
 ./build.sh                 # this machine  -> bin/crush-colab
-./build.sh --all           # linux+macOS, amd64+arm64 -> bin/
+./build.sh --all           # linux+macOS+Windows, amd64+arm64 -> bin/
 ./build.sh --install       # build, then install to ~/.local/bin
 ./build.sh --test          # go vet + the full unit suite
 ```
@@ -712,7 +737,10 @@ If you used `-D`, remove that directory too. Nothing else is installed.
 
 Honest list, so nothing surprises you:
 
-- **Windows is untested.** Linux and macOS are supported and built.
+- **Windows is built and compile-tested**, and the shell layer has Windows
+  tests, but the full Colab loop has not been exercised on a physical Windows
+  machine in this fork. Linux and macOS are the primary targets. Report a
+  Windows-specific issue with `crush-colab --version` and the terminal name.
 - **`/btw` is not streamed** — the side answer appears when the model finishes
   rather than token by token. On a single-slot server a side question also
   waits behind any running turn.

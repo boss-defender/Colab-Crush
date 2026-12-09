@@ -1,0 +1,29 @@
+just reminder : make compaction and all compacttation related fucntionality better . and faster and efficient and effective 
+another reminder : you know in google colab we don't use frontier model , just smaller model less than 30 to 40 B parameter , and this small model are less powerful , also instead of q8_0k or bf16 , we use IQ2_xxs , IQ1_S , etc, and naturally they have some issues ,
+
+so you need to make the whole crush-colab optimized for them properly , so that both frontier and tiny model can work properly .
+
+
+when I said: 
+
+"" another reminder : you know in google colab we don't use frontier model , just smaller model less than 30 to 40 B parameter , and this small model are less powerful , also instead of q8_0k or bf16 , we use IQ2_xxs , IQ1_S , etc, and naturally they have some issues ,
+
+so you need to make the whole crush-colab optimized for them properly , so that both frontier and tiny model can work properly . """
+
+I mean improve all functionality and features and all other things of crush-colab in way so that both tiny , quantized and frontier model works perfectly 
+
+tiny models most likely come from cloud flare url , running on google colab
+
+
+also yes, time complexity , advanced algorith , competitive programming , you should use for better performance
+
+improve tools usage as it is cross platform project, 
+it can be any linux distros with different different tools 
+it can be any mac with different different tools
+it can be any windows with different different tools
+
+improve overall  system 
+
+also improve /mnt/shared/All-Projects/Github_Projects/Series-C/Colab-Crush/Extra/claude-Orchestrating.txt properly in crush-colab
+
+and you can use multiple subagent to work faster in opencode 

@@ -267,16 +267,16 @@ func (b *Backend) SetSessionModel(ctx context.Context, workspaceID, sessionID st
 	return nil
 }
 
-// modelSwitchCompactRatio is how full the conversation may be of the new
-// model's window before it is compacted on a switch. Switching to a model
-// with room to spare keeps the full transcript, which is strictly better than
-// a summary; switching to a smaller one needs the summary to fit.
-const modelSwitchCompactRatio = 0.7
+// modelSwitchMinTokens is the smallest conversation worth re-summarizing on a
+// model switch. Below it the transcript is cheap enough to send whole.
+const modelSwitchMinTokens = 2_000
 
-// compactAfterModelSwitch re-summarizes a session that will not fit in the
-// window of the model it just moved to. It is best effort: a failed summary
-// leaves the transcript intact, and the next turn's own context check will
-// try again.
+// compactAfterModelSwitch re-summarizes a session for the model it just moved
+// to, so the new model reads a checkpoint written for its own window instead
+// of a transcript shaped for the previous one. A busy session is compacted as
+// soon as its current turn ends; dropping the request would be the "stopped
+// after switching" failure. It is best effort: a failed summary leaves the
+// transcript intact, and the next turn's own context check will try again.
 func (b *Backend) compactAfterModelSwitch(
 	ctx context.Context,
 	ws *Workspace,
@@ -296,13 +296,17 @@ func (b *Backend) compactAfterModelSwitch(
 		return
 	}
 	used := sess.PromptTokens + sess.CompletionTokens
-	if used <= int64(float64(model.ContextWindow)*modelSwitchCompactRatio) {
+	if used < modelSwitchMinTokens {
 		return
 	}
-	if coord.IsSessionBusy(sessionID) {
-		// A busy session cannot be compacted; its own context check at the
-		// end of the turn will decide.
-		return
+	ticker := time.NewTicker(500 * time.Millisecond)
+	defer ticker.Stop()
+	for coord.IsSessionBusy(sessionID) {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
 	}
 	if err := coord.Summarize(ctx, sessionID); err != nil {
 		slog.Warn("Could not compact the session for its new model",

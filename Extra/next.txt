@@ -1,0 +1,125 @@
+/mnt/shared/All-Projects/new-colab-crush-cli-project/
+its your working dir , don't go outside of this dir . 
+don't keep any work outside of this dir , 
+but you can go outside of this dir only for read or analyze purpose
+also you can do online deep research. 
+you can do download necessary files from github or any trusted websites
+
+its a opensource crush project
+
+you have one job, make crush to crush-colab and make it compatible for url from cloudflare where google colab host ai model (any model ) , any thinking system , 
+
+before that go to /mnt/shared/All-Projects/Github_Projects/Series-C/Colab_New/CLI/
+and anaylize the dir
+
+
+what you need to do :
+
+CLI project is basically I can run any ai model in google colab 
+and then colab will open url for cloud flare. 
+and that link will be copied to colab-cli , so that colab-cli that can run ai model which is running on google colab , for agentic task in my computer . 
+
+/mnt/shared/All-Projects/Github_Projects/Series-C/Colab_New/backup/20261207_122652/Qwen4_35B_A3B_JANGHT3_0_Colab_Companion_v1 (1).ipynb
+
+
+however, I don't like the colab-cli at all , because it is not perfect and has many issues. 
+
+so I give up the colab-cli project , instead I want to modify crush cli in a way so that I can do that job 
+only modify those part which can make it possible : where main model run on google colab, and url: cloud flare , I can make it work in my computer for agentic task , long horizon task , building project or even general chat
+or any system tool using , like if I am on kali linux ,and tell it to use nmap to scan port of this website , it will be able to do that too , or any tools that is installed in system 
+wait, it is not only for kali , it should be for any linux distros , it can be any tools
+or I can say use any tool you want from my pc . 
+or it will automatically search and look for necessary tool are available or not and use that on auto mode 
+also it should have ability to use websearch ,webfetch , which might be already in crush-main source code .
+
+yes I want only crush cli , not crush desktop
+should work on at least on any linux distros (deb, fedora, arch , ubuntu etc ) and also mac latest
+
+read: 
+/mnt/shared/All-Projects/Github_Projects/Series-C/Colab_New/todo.txt
+/mnt/shared/All-Projects/Github_Projects/Series-C/Colab_New/update.txt
+too
+
+add those features to crush cli wisely 
+if already features exist in crush -cli you don't need to make it look like colabcli
+
+colab cli has features like adding , removing server , auto compact , etc
+also lack many features and has many issues
+you don't need to work on colab-cli, just read or analyze them 
+
+Only modify crush -cli in a way so that I can use what I want in colab-cli 
+don't need to do anything with desktop
+
+and keep all your work in work-status dir in /mnt/shared/All-Projects/crush-main/
+and new crush cli with all its dependencies in /mnt/shared/All-Projects/crush-main/new-crush-cli-for-colab
+
+before giving me final one make sure it's pefect and has no issues and bugs
+
+
+
+you can check if crush cli can connect and work pefectly or not
+
+all features in crush and also in  colab-cli should work perfectly
+If some features already exist in both colab-cli and crush , priotize crush features
+
+one thing to keep in mind, model shouldn't stop after compact, like new model load or context goes to 90% , so compactation begin , after that model shouldn't stop unnecessarily , 
+it should continue accordingly and from where it left off
+
+you can ask me for any doubt and question
+
+well , directory has been changed, don't worry , 
+/mnt/shared/All-Projects/new-colab-crush-cli-project/
+
+its here 
+
+/mnt/shared/All-Projects/new-colab-crush-cli-project/crush-cli-colab/
+all you do is here . 
+outside of it only read and analyze , 
+you can copy other files/folders from anydir outside to here if you want
+only copy 
+> create a todo list when working to trck progreass and remain on tract too 
+or todolist alrady exist , read it and while working , keep updating it 
+
+I like crush own theme in cli mode 
+rename it : crush-colab
+read these too : 
+
+/mnt/shared/All-Projects/new-colab-crush-cli-project/claude-Orchestrating.txt 
+
+and
+
+/mnt/shared/All-Projects/new-colab-crush-cli-project/loop_issues.txt
+
+ and also 
+
+/mnt/shared/All-Projects/new-colab-crush-cli-project/reminder.txt
+
+another thing to say , I will upload this project to github , millions of people will gonna use this project on any linux distros , any macbook 
+
+so make sure everything perfect like that
+
+also when it will do agentic task , normally agentic cli save all work , all background files in seperate directory , somewhere in the system 
+so that if user even shut the agentic cli off and then start it again like crush -c , it just begin from just previous session
+also crush -session id "blah ... blah ... "
+can also be possible only because agentic cli saves all files , folder , prompts , context , working files , necessary everything in somewhere else in the system 
+
+
+but I want , ai model will only create those background folder , working folder , all files , context , prompts etc only in a directory where 
+1) user open terminal or 
+2) if user manually says somewhere to keep 
+
+for 1: 
+if user open terminal in /path/to/any user name/any name of folder/any name of project/
+then start crush-colab
+
+in this case :  /path/to/any user name/any name of folder/any name of project/ = will be the directory where it create those background folder , working folder , all files , context , prompts etc 
+
+for 2: 
+if user , who ask ai model in crush-colab, 
+ask ai model to keep those folder and files, context, etc in  /path/to/any user name/any name of folder/any name of  folder 2/ 
+
+only , only then /path/to/any user name/any name of folder/any name of  folder 2/ =  will be the directory where it create those background folder , working folder , all files , context , prompts etc 
+
+
+
+before giving me final one, please double check everything and  make sure it's pefect and has no issues and bugs

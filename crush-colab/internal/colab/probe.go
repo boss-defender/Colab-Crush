@@ -237,7 +237,12 @@ func fillDefaults(ep *Endpoint) {
 		ep.Source = append(ep.Source, "default context window")
 	}
 	if ep.MaxOutput <= 0 {
-		ep.MaxOutput = min(ep.ContextWindow/4, 8192)
+		// A reasoning-heavy quantised model can spend an entire 8k output
+		// budget before it writes a single answer token, which is how a
+		// request ends up TRUNCATED after minutes of thinking. Give the
+		// server a quarter of its window up to a 32k cap, with a small floor
+		// so a degenerate window still produces something.
+		ep.MaxOutput = max(min(ep.ContextWindow/4, 32768), 1024)
 	}
 	if ep.DefaultEffort == "" && len(ep.EffortLevels) > 0 {
 		ep.DefaultEffort = ep.EffortLevels[len(ep.EffortLevels)-1]

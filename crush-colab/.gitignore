@@ -42,6 +42,7 @@ Thumbs.db
 !/bin/*.gz
 !/bin/crush-colab-linux-*
 !/bin/crush-colab-darwin-*
+!/bin/crush-colab-windows-*
 !/bin/crush-colab
 /dist/
 

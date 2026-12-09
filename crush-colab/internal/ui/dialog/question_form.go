@@ -42,6 +42,7 @@ type questionResponder interface {
 type QuestionForm struct {
 	Styles       *styles.Styles
 	BatchID      string
+	sessionID    string
 	questions    []questionResponder // includes ConfirmComponent as last item for batches
 	labels       []string            // includes "Confirm" for batches
 	requestIDs   []string
@@ -137,6 +138,7 @@ func NewQuestionForm(sty *styles.Styles, batch question.Request) *QuestionForm {
 	f := &QuestionForm{
 		Styles:       sty,
 		BatchID:      batch.ID,
+		sessionID:    batch.SessionID,
 		questions:    comps,
 		labels:       allLabels,
 		requestIDs:   ids,
@@ -185,6 +187,9 @@ func shortLabel(q string) string {
 }
 
 // isConfirmTab reports whether the active tab is the confirm tab.
+// SessionID is the session whose turn asked these questions.
+func (f *QuestionForm) SessionID() string { return f.sessionID }
+
 func (f *QuestionForm) isConfirmTab() bool {
 	return f.hasConfirm && f.activeIdx == f.numQuestions
 }

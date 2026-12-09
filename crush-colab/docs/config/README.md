@@ -1001,6 +1001,10 @@ Boolean Keys:
                                  agent_dispatch, agentic_fetch)
   attribution-generated-with     add the Generated with Crush line
 
+Integer Keys:
+  auto-summarize-threshold int      percentage of the context window that may
+                                   fill before auto-summarizing (1-99, default 85)
+
 String Keys:
   data-directory string            directory for project data and state
   initialize-as string             context filename created by crush init

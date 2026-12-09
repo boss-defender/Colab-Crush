@@ -1,0 +1,40 @@
+Crush CLI (by Charmbracelet) still experiences loop issues, particularly with local LLMs, auto-compaction cycles, and repetitive tool calls. While some specific loop bugs have been patched over time, getting stuck in a loop remains a known challenge across AI coding agents.
+
+Common Loop Triggers in Crush CLI
+
+• Context & Auto-Compaction Loops. When context fills up, Crush's auto-compaction summary can look like an active task list, causing models (especially smaller or open-weight ones like Qwen3 or Mistral) to repeatedly re-execute the same steps and trigger endless compaction cycles.
+• Local Model Initialization Loops. Running Crush with local providers like LM Studio or Ollama frequently triggers a loop where the session warns "The previous session was interrupted because it got too long" and restarts the prompt indefinitely.
+• Repeated Tool Calls. If an LLM continuously calls the same tool with identical or empty inputs, the agent loop can repeat until the context window or token limit is exhausted.
+
+How to Prevent or Break Loops in Crush
+
+• Switch Models Mid-Session. Use Ctrl+P to switch to a stronger reasoning model (such as Claude or Gemini) if a smaller/local model gets stuck repeating a task.
+• Start a Fresh Session. When a session gets stuck on a corrupted tool_use block or compaction loop, exit and start a clean session rather than retrying the same prompt.
+• Update to the Latest Release. Keep Crush updated via Homebrew (brew upgrade crush) or NPM (npm update -g @charmland/crush) to get ongoing patches for step limits and tool-call handling.
+
+
+
+solution link for loop issues : 
+1) 
+
+https://www.freecodecamp.org/news/how-to-break-the-ai-coding-agent-fix-loop/
+
+2) 
+
+https://www.meritshot.com/blog/ai-agent-looping-how-to-stop
+
+3)
+
+https://www.hbs.net/blog/stop-ai-suggestion-loops
+
+4) 
+
+https://hyacinth.ai/ai-repeats-itself-fix/
+
+feel free to do online deep research to stop looping issues
+
+use best solution
+you can compare which might be actual best solutions or you can combine their strategy for solutions to make your own optimized solution which might be better 
+
+but check first if crush has that issues , if yes , then solve it . 
+

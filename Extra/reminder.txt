@@ -1,0 +1,66 @@
+just few reminder : 
+
+  1) model shouldn't stop after compact, like new model load or context goes to 90% , so compactation begin , 
+  after that model shouldn't stop unnecessarily , 
+  it should continue accordingly and from where it left off 
+
+  2) I don't like the colab-cli at all , because it is not perfect and has many issues. 
+
+  so I give up the colab-cli project , instead I want to modify crush cli in a way so that I can do that job 
+  only modify those part which can make it possible : where main model run on google colab, and url: cloud 
+  flare , I can make it work in my computer for agentic task , long horizon task , building project or even 
+  general chat 
+  or any system tool using , like if I am on kali linux ,and tell it to use nmap to scan port of this website 
+  , it will be able to do that too , or any tools that is installed in system 
+  wait, it is not only for kali , it should be for any linux distros , it can be any tools 
+  or I can say use any tool you want from my pc . 
+  or it will automatically search and look for necessary tool are available or not and use that on auto mode 
+  also it should have ability to use websearch ,webfetch , which might be already in crush-main source code . 
+
+3) another thing to say , I will upload this project to github , millions of people will gonna use this project on any linux distros , any macbook 
+
+so make sure everything perfect like that
+
+also when it will do agentic task , normally agentic cli save all work , all background files in seperate directory , somewhere in the system 
+so that if user even shut the agentic cli off and then start it again like crush -c , it just begin from just previous session
+also crush -session id "blah ... blah ... "
+can also be possible only because agentic cli saves all files , folder , prompts , context , working files , necessary everything in somewhere else in the system 
+
+
+but I want , ai model will only create those background folder , working folder , all files , context , prompts etc only in a directory where 
+1) user open terminal or 
+2) if user manually says somewhere to keep 
+
+for 1: 
+if user open terminal in /path/to/any user name/any name of folder/any name of project/
+then start crush-colab
+
+in this case :  /path/to/any user name/any name of folder/any name of project/ = will be the directory where it create those background folder , working folder , all files , context , prompts etc 
+
+for 2: 
+if user , who ask ai model in crush-colab, 
+ask ai model to keep those folder and files, context, etc in  /path/to/any user name/any name of folder/any name of  folder 2/ 
+
+only , only then /path/to/any user name/any name of folder/any name of  folder 2/ =  will be the directory where it create those background folder , working folder , all files , context , prompts etc 
+
+
+  4)all features in crush and also in colab-cli should work perfectly 
+  If some features already exist in both colab-cli and crush , priotize crush features 
+  and 
+
+5) also check : /mnt/shared/All-Projects/new-colab-crush-cli-project/loop_issues.txt
+
+6) you can use this server for testing : 
+https://davis-breach-male-introductory.trycloudflare.com/
+
+  but remember another ai agentic cli is already using that
+  so you can use it in parallel
+
+7)  in chat swtiching model will automatically make it compacted for new model in same session or same chat , so that new model can understand context faster and efficiently , also model won't stop
+  unnecessarily or fall into loop isssues 
+
+
+8) before giving me final one, please double check everything and make sure it's pefect and has no issues 
+  and bugs 
+
+now , continue 

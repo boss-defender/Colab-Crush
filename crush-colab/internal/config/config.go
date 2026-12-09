@@ -506,6 +506,10 @@ type Options struct {
 	Debug                bool        `json:"debug,omitempty" jsonschema:"description=Enable debug logging,default=false"`
 	DebugLSP             bool        `json:"debug_lsp,omitempty" jsonschema:"description=Enable debug logging for LSP servers,default=false"`
 	DisableAutoSummarize bool        `json:"disable_auto_summarize,omitempty" jsonschema:"description=Disable automatic conversation summarization,default=false"`
+	// AutoSummarizeThreshold is the percentage of the context window that
+	// may fill before the conversation is compacted. Unset keeps the
+	// built-in default of 85%.
+	AutoSummarizeThreshold *int `json:"auto_summarize_threshold,omitempty" jsonschema:"description=Percentage of the model's context window that may fill before the conversation is automatically summarized. Unset keeps the default of 85%.,minimum=1,maximum=99,example=85,example=70,example=90"`
 	// DataDirectory is where Crush keeps per-project state such as
 	// the SQLite database and workspace overrides. Relative paths are
 	// resolved against the working directory; absolute paths are used
@@ -620,6 +624,22 @@ func (o *Options) GetMaxBackgroundJobs() int {
 		return DefaultMaxBackgroundJobs
 	}
 	return *o.MaxBackgroundJobs
+}
+
+// DefaultAutoSummarizeThreshold is the share of the context window, in
+// percent, that may fill before the conversation is automatically compacted.
+// 85% leaves enough room for the next request and its completion on the small
+// windows Colab servers expose.
+const DefaultAutoSummarizeThreshold = 85
+
+// GetAutoSummarizeThreshold returns the configured auto-summarize threshold
+// in percent, or 0 when unset. Zero means the agent's built-in default (85%,
+// with the small-window floor) applies.
+func (o *Options) GetAutoSummarizeThreshold() int {
+	if o == nil || o.AutoSummarizeThreshold == nil {
+		return 0
+	}
+	return *o.AutoSummarizeThreshold
 }
 
 // PromptPaths maps a built-in prompt name to a file that replaces it.

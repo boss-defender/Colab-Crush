@@ -39,6 +39,10 @@ Boolean Keys:
   attribution-generated-with     add the Generated with Crush line
                                  (default true)
 
+Integer Keys:
+  auto-summarize-threshold int      percentage of the context window that may
+                                   fill before auto-summarizing (1-99, default 85)
+
 String Keys:
   data-directory string            directory for project data and state
                                    (default .crush)
@@ -132,6 +136,7 @@ Option keys are kebab-case in `crushrc` and snake_case under `options` in
 | `option cache-warming`               | `options.cache_warming`                     |
 | `option metrics false`               | `options.disable_metrics: true`             |
 | `option auto-summarize false`        | `options.disable_auto_summarize: true`      |
+| `option auto-summarize-threshold 80` | `options.auto_summarize_threshold: 80`      |
 | `option provider-auto-update false`  | `options.disable_provider_auto_update: true` |
 | `option default-providers false`     | `options.disable_default_providers: true`   |
 | `option subagents false`             | `options.disable_subagents: true`           |

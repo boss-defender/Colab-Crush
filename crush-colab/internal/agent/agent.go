@@ -40,6 +40,7 @@ import (
 	"github.com/charmbracelet/crush/internal/agent/notify"
 	"github.com/charmbracelet/crush/internal/agent/tools"
 	"github.com/charmbracelet/crush/internal/agent/tools/mcp"
+	"github.com/charmbracelet/crush/internal/compaction"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/csync"
 	"github.com/charmbracelet/crush/internal/hooks"
@@ -59,13 +60,14 @@ const (
 	// Constants for auto-summarization thresholds.
 	//
 	// A session is compacted once it has used autoSummarizeRatio of the
-	// model's window, which is the 90% the user asked for. The floor exists
-	// because the summary itself is a request: it needs room for the
-	// transcript plus its own output, and a window so small that 10% is a
-	// few hundred tokens would otherwise compact too late to help.
-	autoSummarizeRatio     = 0.9
+	// model's window. 85% leaves 15% for the next request and its completion,
+	// which is what small Colab windows need: a 90% threshold left too little
+	// room for a long tool result or a reasoning-heavy reply. An explicit
+	// configured percentage overrides this ratio exactly; the floor below only
+	// applies to the built-in default.
+	autoSummarizeRatio     = 0.85
 	autoSummarizeMinBuffer = 4096
-	// A small window cannot spare 10% and still summarize; a quarter of it is
+	// A small window cannot spare 15% and still summarize; a quarter of it is
 	// the most that can be held back without compacting on the very first
 	// turn.
 	autoSummarizeMaxBufferShare = 0.25
@@ -83,6 +85,11 @@ const (
 	// otherwise restart itself forever, which is the "interrupted because it
 	// got too long" loop.
 	maxCompactionsPerTurn = 4
+
+	// maxTruncationContinuations bounds how many times one turn is resumed
+	// after the model hit its output token limit. A reasoning-heavy reply can
+	// need more than one continuation; an unrepentant loop still ends.
+	maxTruncationContinuations = 3
 )
 
 var userAgent = fmt.Sprintf("Charm-Crush/%s (https://charm.land/crush)", version.Version)
@@ -175,6 +182,13 @@ type SessionAgentCall struct {
 	// resumed marks a call re-queued after auto-compaction cut its turn
 	// short. Prompt stays the user's request; modelPrompt adds the note.
 	resumed bool
+	// truncated marks a call re-queued because the model hit its output
+	// token limit mid-response. truncationPrompt is the hidden note the
+	// model reads instead of the original request, and truncationDepth
+	// bounds how many times one turn may be resumed this way.
+	truncated        bool
+	truncationPrompt string
+	truncationDepth  int
 	// overflowRetries counts how many times this call has been re-queued
 	// because the provider rejected it as too large. It bounds the
 	// overflow -> compact -> retry loop: compaction cannot make a request fit
@@ -190,10 +204,52 @@ type SessionAgentCall struct {
 
 // modelPrompt is the prompt text the model and the transcript see.
 func (c SessionAgentCall) modelPrompt() string {
+	if c.truncated {
+		return c.truncationPrompt
+	}
 	if !c.resumed {
 		return c.Prompt
 	}
 	return fmt.Sprintf("The previous session was interrupted because it got too long, the initial user request was: `%s`", c.Prompt)
+}
+
+// shouldContinueStoppedTurn reports whether a finished step is a stop that
+// should be resumed rather than the end of the task. A truncated reply always
+// is. A provider-side error with no output is too: llama.cpp occasionally ends
+// a stream with an error finish while the box is under memory pressure, and
+// the next request usually works. Content filters and clean stops never are.
+func shouldContinueStoppedTurn(assistant *message.Message) bool {
+	switch assistant.FinishReason() {
+	case message.FinishReasonMaxTokens:
+		return true
+	case message.FinishReasonError:
+		return strings.TrimSpace(assistant.Content().Text) == "" &&
+			strings.TrimSpace(assistant.ReasoningContent().String()) == "" &&
+			len(assistant.ToolCalls()) == 0
+	default:
+		return false
+	}
+}
+
+// truncationContinuationPrompt is the hidden instruction sent after a reply
+// was cut off at the output token limit. It is deliberately narrower than the
+// compaction note: the conversation is intact, only the last response is
+// incomplete, so the model must resume rather than restart. Quantised models
+// tend to replay their analysis when a continuation is vague; naming the exact
+// stopping shape keeps the next step cheap.
+func truncationContinuationPrompt(assistant *message.Message) string {
+	if assistant != nil && len(assistant.ToolCalls()) > 0 {
+		return "Your previous response hit the output token limit while writing a tool call. Do not repeat the analysis you already did. Resume that tool call with shorter arguments, splitting the work across several calls if it does not fit, and then continue the task."
+	}
+	if assistant != nil && assistant.FinishReason() == message.FinishReasonError &&
+		strings.TrimSpace(assistant.Content().Text) == "" &&
+		strings.TrimSpace(assistant.ReasoningContent().String()) == "" {
+		return "The provider stopped this response before it produced any output. Continue the task from where you left off. Do not restart the task and do not repeat work that is already complete."
+	}
+	if assistant != nil && strings.TrimSpace(assistant.Content().Text) == "" && strings.TrimSpace(assistant.ReasoningContent().String()) != "" {
+		return "Your previous response hit the output token limit while it was still reasoning. Do not start over and do not repeat the analysis. Conclude the reasoning briefly and write the final answer or the next tool call now."
+	}
+	return "Your previous response was cut off at the output token limit. Continue exactly where you stopped. Do not repeat what you already wrote, do not restart the task, and do not summarise the conversation. Finish the answer or issue the next tool call."
 }
 
 // filterToolsForChannel scopes the tool list for a turn. A channel-originated
@@ -289,6 +345,9 @@ type sessionAgent struct {
 	// "routing disabled".
 	cfg                  *config.ConfigStore
 	disableAutoSummarize bool
+	// autoSummarizeThreshold is the percentage of the context window that
+	// may fill before auto-summarizing. 0 keeps the built-in default.
+	autoSummarizeThreshold int
 	// prompts is every prompt's text as read at startup; summarize and
 	// generateTitle take theirs from it. Nil falls back to the built-ins.
 	prompts map[string]string
@@ -352,10 +411,13 @@ type SessionAgentOptions struct {
 	SystemPrompt         string
 	IsSubAgent           bool
 	DisableAutoSummarize bool
-	Sessions             session.Service
-	Messages             message.Service
-	Permissions          permission.Service
-	Cfg                  *config.ConfigStore
+	// AutoSummarizeThreshold is the percentage of the context window that
+	// may fill before auto-summarizing. 0 keeps the built-in default.
+	AutoSummarizeThreshold int
+	Sessions               session.Service
+	Messages               message.Service
+	Permissions            permission.Service
+	Cfg                    *config.ConfigStore
 	// Prompts is every prompt's text, read once at startup. Nil uses the
 	// built-ins.
 	Prompts     map[string]string
@@ -372,26 +434,27 @@ func NewSessionAgent(
 	opts SessionAgentOptions,
 ) SessionAgent {
 	return &sessionAgent{
-		models:               opts.Models,
-		systemPrompt:         csync.NewValue(opts.SystemPrompt),
-		isSubAgent:           opts.IsSubAgent,
-		sessions:             opts.Sessions,
-		messages:             opts.Messages,
-		cfg:                  opts.Cfg,
-		prompts:              opts.Prompts,
-		disableAutoSummarize: opts.DisableAutoSummarize,
-		permissions:          opts.Permissions,
-		tools:                csync.NewSliceFrom(opts.Tools),
-		notify:               opts.Notify,
-		runComplete:          opts.RunComplete,
-		hooks:                opts.Hooks,
-		messageQueue:         csync.NewMap[string, []SessionAgentCall](),
-		notes:                csync.NewMap[string, []string](),
-		activeRequests:       csync.NewMap[string, *activeCancel](),
-		titles:               cmp.Or(opts.titles, new(titleTracker)),
-		dispatchMu:           csync.NewMap[string, *sync.Mutex](),
-		acceptedRuns:         csync.NewMap[string, int](),
-		cancelMark:           csync.NewMap[string, uint64](),
+		models:                 opts.Models,
+		systemPrompt:           csync.NewValue(opts.SystemPrompt),
+		isSubAgent:             opts.IsSubAgent,
+		sessions:               opts.Sessions,
+		messages:               opts.Messages,
+		cfg:                    opts.Cfg,
+		prompts:                opts.Prompts,
+		disableAutoSummarize:   opts.DisableAutoSummarize,
+		autoSummarizeThreshold: opts.AutoSummarizeThreshold,
+		permissions:            opts.Permissions,
+		tools:                  csync.NewSliceFrom(opts.Tools),
+		notify:                 opts.Notify,
+		runComplete:            opts.RunComplete,
+		hooks:                  opts.Hooks,
+		messageQueue:           csync.NewMap[string, []SessionAgentCall](),
+		notes:                  csync.NewMap[string, []string](),
+		activeRequests:         csync.NewMap[string, *activeCancel](),
+		titles:                 cmp.Or(opts.titles, new(titleTracker)),
+		dispatchMu:             csync.NewMap[string, *sync.Mutex](),
+		acceptedRuns:           csync.NewMap[string, int](),
+		cancelMark:             csync.NewMap[string, uint64](),
 	}
 }
 
@@ -1005,6 +1068,11 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 
 	agentTools = markLastToolForCache(agentTools, a.getCacheControlOptions())
 
+	// Tell the model how much fan-out its server can actually serve. This is
+	// empty for hosted providers, where the base prompt's parallel guidance is
+	// already right, and explicit for a single-slot Colab notebook.
+	systemPrompt += orchestrationGuidance(largeModel.ModelCfg.Provider, agentTools)
+
 	agent := fantasy.NewAgent(
 		largeModel.Model,
 		fantasy.WithSystemPrompt(systemPrompt),
@@ -1021,6 +1089,14 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 	msgs, err := a.getSessionMessages(ctx, currentSession)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get session messages: %w", err)
+	}
+	// Drop stale tool output from the view sent to the model. This is never
+	// persisted: the transcript keeps full output and only the request is
+	// trimmed, so a resumed model still knows what ran and can run it again.
+	if pruned, reclaimed := compaction.Prune(msgs, a.prunePolicy(int64(largeModel.CatwalkCfg.ContextWindow))); reclaimed > 0 {
+		slog.Debug("Pruned stale tool output from the request",
+			"session_id", call.SessionID, "reclaimed_tokens", reclaimed)
+		msgs = pruned
 	}
 	// Generate title from the first real (non-shell) user prompt in the
 	// background; Run must not wait on it. CancelAll stops it.
@@ -1335,7 +1411,18 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 				}
 				tokens := currentSession.CompletionTokens + currentSession.PromptTokens
 				remaining := cw - tokens
-				if (remaining <= autoSummarizeBuffer(cw)) && !a.disableAutoSummarize {
+				buffer := a.autoSummarizeBuffer(cw)
+				// Providers reject a request whose prompt plus max_tokens
+				// exceeds the window, so the pending completion has to be
+				// paid for before the cliff edge, not at it. The share is
+				// capped so a generous default cannot compact every step.
+				if call.MaxOutputTokens > 0 {
+					ceiling := int64(float64(cw) * compaction.MaxOutputReserveRatio)
+					if want := min(call.MaxOutputTokens, ceiling); want > buffer {
+						buffer = want
+					}
+				}
+				if (remaining <= buffer) && !a.disableAutoSummarize {
 					shouldSummarize = true
 					return true
 				}
@@ -1412,6 +1499,8 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 		}
 		existing, _ := a.messageQueue.Get(call.SessionID)
 		call.resumed = true
+		call.truncated = false
+		call.truncationPrompt = ""
 		call.Report = nil
 		call.compactionDepth++
 		// Attachments are the usual reason a single request outgrows the
@@ -1536,11 +1625,34 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 			}
 			existing, _ := a.messageQueue.Get(call.SessionID)
 			call.resumed = true
+			// A compaction continuation is the compaction note, not the
+			// truncation note.
+			call.truncated = false
+			call.truncationPrompt = ""
 			// The continuation is a new message, not the report.
 			call.Report = nil
 			call.compactionDepth++
 			a.messageQueue.Set(call.SessionID, append(existing, call))
 			continued = true
+		}
+		// Continue when the turn has work in flight (a tool call), or when
+		// the step ended on ToolUse/MaxTokens even if the call list is empty.
+		// The older check only looked at tool calls, so a compaction that cut
+		// a tool-less step ended the turn silently, which is the "stopped
+		// after compacting" failure.
+		continueAfterCompaction := func() bool {
+			if currentAssistant == nil {
+				return false
+			}
+			if len(currentAssistant.ToolCalls()) > 0 {
+				return true
+			}
+			switch currentAssistant.FinishReason() {
+			case message.FinishReasonToolUse, message.FinishReasonMaxTokens:
+				return true
+			default:
+				return false
+			}
 		}
 		switch {
 		case errors.Is(summarizeErr, ErrCompactionBlocked):
@@ -1550,20 +1662,57 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 		case summarizeErr != nil:
 			// Compaction failed (a transient provider error, or a summary the
 			// model refused to produce). Ending the turn here would strand an
-			// agentic task at the 90% mark, so keep it alive: continue when
+			// agentic task at the threshold, so keep it alive: continue when
 			// there is work in flight, and let the next request's overflow
 			// path compact and retry if the window really is full.
 			slog.Warn("Could not compact the session, continuing the turn",
 				"session_id", call.SessionID, "error", summarizeErr)
-			if len(currentAssistant.ToolCalls()) > 0 {
+			if continueAfterCompaction() {
 				queueContinuation()
 			}
-		case len(currentAssistant.ToolCalls()) > 0:
+		case continueAfterCompaction():
 			queueContinuation()
 		}
 		if budgetErr != nil {
 			return nil, budgetErr
 		}
+	}
+
+	// A response cut off at the output token limit used to end the turn
+	// silently: the tool call was settled as unanswered and the task stopped
+	// with a TRUNCATED banner. Continue it instead, bounded so a model that
+	// only ever reasons cannot loop forever. This runs after compaction so a
+	// turn that needs both compacts first; the compaction path queues its own
+	// continuation and leaves continued set.
+	if !continued && err == nil && currentAssistant != nil &&
+		shouldContinueStoppedTurn(currentAssistant) &&
+		call.truncationDepth < maxTruncationContinuations {
+		existing, _ := a.messageQueue.Get(call.SessionID)
+		call.truncated = true
+		call.truncationPrompt = truncationContinuationPrompt(currentAssistant)
+		call.truncationDepth++
+		call.HiddenUserMessage = true
+		call.Report = nil
+		a.messageQueue.Set(call.SessionID, append(existing, call))
+		continued = true
+		// Keep the stop visible in the transcript, but say that it was
+		// continued so the banner does not read as the end of the task.
+		finishReason := currentAssistant.FinishReason()
+		title := "Response continued"
+		details := "The model reached its output token limit. Crush automatically asked it to continue from where it stopped."
+		if finishReason == message.FinishReasonError {
+			details = "The provider stopped before producing output. Crush automatically asked it to continue from where it left off."
+		}
+		currentAssistant.AddFinish(finishReason, title, details)
+		if updateErr := a.messages.Update(cleanupCtx, *currentAssistant); updateErr != nil {
+			slog.Error("Failed to mark a stopped response as continued",
+				"session_id", call.SessionID, "error", updateErr)
+		}
+		slog.Info("Response stopped early, continuing the turn",
+			"session_id", call.SessionID,
+			"finish_reason", string(finishReason),
+			"continuation", call.truncationDepth,
+			"max_continuations", maxTruncationContinuations)
 	}
 	finished := currentAssistant != nil && !continued
 
@@ -1825,7 +1974,31 @@ func (a *sessionAgent) summarize(ctx context.Context, largeModel Model, sessionI
 		return fmt.Errorf("%w: %s", ErrCompactionBlocked, pre.Reason)
 	}
 
-	aiMsgs, _ := a.preparePrompt(msgs, largeModel.CatwalkCfg.Capabilities.Vision, largeModel.CatwalkCfg.Capabilities.Audio)
+	// Merge the checkpoint already in context instead of summarizing it a
+	// second time, and measure the cut against the live transcript ahead of
+	// it. Old tool output is pruned first, so the summary request does not
+	// spend its window on output the next model would never read in full.
+	previousCheckpoint, body := splitCheckpoint(msgs)
+	fullBody := body
+	body, _ = compaction.Prune(body, a.prunePolicy(int64(largeModel.CatwalkCfg.ContextWindow)))
+	cut := compaction.Plan(body, a.compactionPolicy(int64(largeModel.CatwalkCfg.ContextWindow)))
+	region := body
+	// The transcript on disk keeps the unpruned text: pruning is a view
+	// decision, and the whole point of the path is to look up an exact error
+	// string or file body that the pruned view no longer carries.
+	fullRegion := fullBody
+	if cut.Found && cut.Index > 0 {
+		// Keep the recent turns verbatim. The next model sees them as written
+		// instead of as somebody else's description of them, and this request
+		// stops re-sending a tail it is about to discard anyway.
+		region = body[:cut.Index]
+		fullRegion = fullBody[:cut.Index]
+	}
+	if len(region) == 0 {
+		return nil
+	}
+
+	aiMsgs, _ := a.preparePrompt(region, largeModel.CatwalkCfg.Capabilities.Vision, largeModel.CatwalkCfg.Capabilities.Audio)
 
 	genCtx, cancel := context.WithCancel(ctx)
 	ac := &activeCancel{cancel: cancel}
@@ -1840,7 +2013,11 @@ func (a *sessionAgent) summarize(ctx context.Context, largeModel Model, sessionI
 
 	agent := fantasy.NewAgent(
 		largeModel.Model,
-		fantasy.WithSystemPrompt(promptOrBuiltin(a.prompts, "summary")),
+		// /no_think is Qwen's switch for skipping chain-of-thought. The title
+		// prompt already uses it; a summary is the other request where
+		// reasoning burns the whole output budget before any summary exists.
+		// Other templates ignore the trailing text.
+		fantasy.WithSystemPrompt(promptOrBuiltin(a.prompts, "summary")+"\n /no_think"),
 		fantasy.WithUserAgent(userAgent),
 	)
 	summaryMessage, err := a.messages.Create(ctx, sessionID, message.CreateMessageParams{
@@ -1854,11 +2031,45 @@ func (a *sessionAgent) summarize(ctx context.Context, largeModel Model, sessionI
 		return err
 	}
 
-	summaryPromptText := buildSummaryPrompt(currentSession.Todos)
+	// Move the text this checkpoint is about to replace out of the context
+	// window rather than away from it. Best-effort: when it fails the
+	// checkpoint simply carries no pointer.
+	transcriptPath := ""
+	if path, writeErr := compaction.WriteTranscript(
+		a.compactionTranscriptDir(), sessionID, summaryMessage.ID, fullRegion,
+	); writeErr != nil {
+		slog.Warn("Failed to preserve the pre-checkpoint transcript",
+			"session_id", sessionID, "error", writeErr)
+	} else {
+		transcriptPath = path
+	}
+
+	summaryPromptText := buildSummaryPrompt(currentSession.Todos, previousCheckpoint, transcriptPath)
+
+	// The checkpoint request has to fit the window it is summarizing into.
+	// Left unset, the provider applies its own default, and a nearly-full
+	// session then fails as too long: the one failure compaction exists to
+	// prevent.
+	checkpointTokens, tight := compaction.CheckpointOutputBudget(
+		int64(largeModel.CatwalkCfg.ContextWindow),
+		compaction.EstimateAll(region)+
+			compaction.Tokens(promptOrBuiltin(a.prompts, "summary"))+
+			compaction.Tokens(systemPromptPrefix)+
+			compaction.Tokens(summaryPromptText),
+		largeModel.CatwalkCfg.DefaultMaxTokens,
+	)
+	if tight {
+		slog.Warn("Very little room left for a session checkpoint",
+			"session_id", sessionID,
+			"context_window", largeModel.CatwalkCfg.ContextWindow,
+			"max_output_tokens", checkpointTokens,
+		)
+	}
 
 	resp, err := agent.Stream(genCtx, fantasy.AgentStreamCall{
 		Prompt:          summaryPromptText,
 		Messages:        aiMsgs,
+		MaxOutputTokens: &checkpointTokens,
 		Headers:         sessionHeaders(sessionID),
 		ProviderOptions: opts,
 		OnAuthRefresh:   onAuthRefresh,
@@ -1921,6 +2132,25 @@ func (a *sessionAgent) summarize(ctx context.Context, largeModel Model, sessionI
 		return errors.New("model returned an empty summary")
 	}
 
+	// Say what this checkpoint stands in for and where the displaced text
+	// went. The footer is generated rather than model-written so the numbers
+	// and the path can be trusted, and its cut id is what lets the next read
+	// rebuild the exact view this compaction planned.
+	keptCount := len(body) - len(region)
+	keptTokens := compaction.EstimateAll(body[len(region):])
+	cutID := ""
+	if cut.Found {
+		cutID = cut.MessageID
+	}
+	summaryMessage.AppendContent("\n\n" + compaction.Info{
+		ReplacedMessages: len(fullRegion),
+		ReplacedTokens:   compaction.EstimateAll(fullRegion),
+		KeptMessages:     keptCount,
+		KeptTokens:       keptTokens,
+		CutMessageID:     cutID,
+		TranscriptPath:   transcriptPath,
+	}.Render())
+
 	var overrideCost *float64
 	for _, step := range resp.Steps {
 		setPrismModel(&summaryMessage, extractPrismModel(step.ProviderMetadata))
@@ -1954,11 +2184,27 @@ func (a *sessionAgent) summarize(ctx context.Context, largeModel Model, sessionI
 
 	a.updateSessionUsage(largeModel, &currentSession, resp.TotalUsage, overrideCost, false)
 
+	// A checkpoint that stopped short is not a safe replacement for the
+	// conversation: it would advance SummaryMessageID to a partial record and
+	// silently drop everything the model did not get to. Keep it for
+	// diagnosis, save the usage, and leave the previous checkpoint (or the
+	// raw transcript) active. The caller retries or continues uncompacted.
+	switch finishReason {
+	case message.FinishReasonMaxTokens, message.FinishReasonError, message.FinishReasonContentFilter:
+		if _, saveErr := a.sessions.Save(genCtx, currentSession); saveErr != nil {
+			return saveErr
+		}
+		return fmt.Errorf("%w (finish_reason=%s)", ErrSummaryIncomplete, finishReason)
+	}
+
 	// Just in case, get just the last usage info.
 	usage := resp.Response.Usage
 	currentSession.SummaryMessageID = summaryMessage.ID
 	currentSession.CompletionTokens = summaryCompletionTokens(usage, summaryMessage)
-	currentSession.PromptTokens = 0
+	// The next request sends the checkpoint plus the turns the cut kept, so
+	// count both. Zeroing this used to advertise an empty context, which let a
+	// session be compacted again before it had done any work.
+	currentSession.PromptTokens = compaction.Tokens(summaryMessage.Content().Text) + keptTokens
 	currentSession.EstimatedUsage = usageIsZero(usage)
 	_, err = a.sessions.Save(genCtx, currentSession)
 	if err != nil {
@@ -2224,27 +2470,113 @@ func filterFileParts(parts []fantasy.MessagePart) []fantasy.MessagePart {
 }
 
 func (a *sessionAgent) getSessionMessages(ctx context.Context, session session.Session) ([]message.Message, error) {
+	if session.SummaryMessageID == "" {
+		msgs, err := a.messages.List(ctx, session.ID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to list messages: %w", err)
+		}
+		return msgs, nil
+	}
+
+	// The checkpoint footer records the first message it left verbatim. Read
+	// from there, not from the summary itself, because the retained tail was
+	// created before the checkpoint but must be sent after it.
+	cutID := ""
+	if summaryMsg, err := a.messages.Get(ctx, session.SummaryMessageID); err == nil {
+		if info, ok := compaction.ParseInfo(summaryMsg.Content().Text); ok {
+			cutID = info.CutMessageID
+		}
+	}
+
+	boundaryID := session.SummaryMessageID
+	if cutID != "" {
+		boundaryID = cutID
+	}
+
 	// Read only the tail a compacted session actually sends. The full
 	// transcript can be tens of megabytes on the single shared connection.
-	msgs, err := a.messages.ListFromSummary(ctx, session.ID, session.SummaryMessageID)
+	msgs, err := a.messages.ListFromSummary(ctx, session.ID, boundaryID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list messages: %w", err)
 	}
 
-	if session.SummaryMessageID != "" {
-		summaryMsgIndex := -1
-		for i, msg := range msgs {
-			if msg.ID == session.SummaryMessageID {
-				summaryMsgIndex = i
-				break
-			}
-		}
-		if summaryMsgIndex != -1 {
-			msgs = msgs[summaryMsgIndex:]
-			msgs[0].Role = message.User
+	summaryIndex, cutIndex := -1, -1
+	for i, msg := range msgs {
+		switch msg.ID {
+		case session.SummaryMessageID:
+			summaryIndex = i
+		case cutID:
+			cutIndex = i
 		}
 	}
-	return msgs, nil
+
+	if cutID == "" {
+		if summaryIndex != -1 {
+			msgs = msgs[summaryIndex:]
+			msgs[0].Role = message.User
+		}
+		return msgs, nil
+	}
+	if summaryIndex == -1 || cutIndex == -1 {
+		// A dangling checkpoint or cut must not silently erase history.
+		fallback, listErr := a.messages.List(ctx, session.ID)
+		if listErr != nil {
+			return nil, fmt.Errorf("failed to list messages: %w", listErr)
+		}
+		return fallback, nil
+	}
+
+	// The checkpoint is presented as the user turn carrying it, which is how
+	// every earlier summary was shown to the model.
+	checkpoint := msgs[summaryIndex]
+	checkpoint.Role = message.User
+	view := make([]message.Message, 0, len(msgs))
+	view = append(view, checkpoint)
+	for i, msg := range msgs {
+		if i < cutIndex || i == summaryIndex {
+			continue
+		}
+		view = append(view, msg)
+	}
+	return view, nil
+}
+
+// splitCheckpoint separates a checkpoint already in the session view from the
+// live transcript ahead of it.
+func splitCheckpoint(msgs []message.Message) (previous string, body []message.Message) {
+	if len(msgs) > 0 && msgs[0].IsSummaryMessage {
+		return compaction.Body(msgs[0].Content().Text), msgs[1:]
+	}
+	return "", msgs
+}
+
+// compactionTranscriptDir is where displaced transcript regions are kept, or
+// "" when the session has no data directory to keep them in. The data
+// directory is project-local by default, so regions stay inside the directory
+// the user started Crush in unless they named another one.
+func (a *sessionAgent) compactionTranscriptDir() string {
+	if a.cfg == nil {
+		return ""
+	}
+	cfg := a.cfg.Config()
+	if cfg == nil || cfg.Options == nil {
+		return ""
+	}
+	return compaction.TranscriptDir(cfg.Options.DataDirectory)
+}
+
+// compactionPolicy sizes the retained tail for a model window. The fork keeps
+// a slice of recent work verbatim so a resumed model sees the actual steps it
+// was in the middle of, instead of a summary of them.
+func (a *sessionAgent) compactionPolicy(contextWindow int64) compaction.Policy {
+	p := compaction.DefaultPolicy
+	p.KeepRecentTokens = compaction.TailBudget(contextWindow, 0)
+	return p
+}
+
+// prunePolicy sizes the view-only pruning pass for a model window.
+func (a *sessionAgent) prunePolicy(contextWindow int64) compaction.PrunePolicy {
+	return compaction.PrunePolicyForWindow(contextWindow, 0)
 }
 
 // hasUserTextMessage reports whether any user message in msgs contains
@@ -2616,10 +2948,6 @@ func summaryCompletionTokens(usage fantasy.Usage, summaryMessage message.Message
 	return approxTokenCount(summaryMessage.Content().Text) + approxTokenCount(summaryMessage.ReasoningContent().String())
 }
 
-// autoSummarizeBuffer is how much of the window must be left before a session
-// is compacted. It is 10% of the window, floored so the summary request itself
-// and the next turn fit: a window so small that a tenth is a few hundred
-// tokens would otherwise compact too late to help.
 // stopOnToolCalls ends a tool-less agent loop as soon as the model emits a
 // tool call. Summary, title and side-question requests offer no tools, so a
 // tool call in the reply can never be executed; fantasy feeds a "tool not
@@ -2637,9 +2965,16 @@ func stopOnToolCalls(steps []fantasy.StepResult) bool {
 	return len(steps[len(steps)-1].Content.ToolCalls()) > 0
 }
 
-func autoSummarizeBuffer(cw int64) int64 {
+// autoSummarizeBuffer returns how many free tokens left in a context window
+// trigger auto-summarization. A configured threshold is honored exactly; the
+// built-in default keeps the small-window floor so a tiny window still leaves
+// the summary request room to run.
+func (a *sessionAgent) autoSummarizeBuffer(cw int64) int64 {
 	if cw <= 0 {
 		return 0
+	}
+	if a.autoSummarizeThreshold > 0 {
+		return cw * int64(100-a.autoSummarizeThreshold) / 100
 	}
 	buffer := int64(float64(cw) * (1 - autoSummarizeRatio))
 	if buffer < autoSummarizeMinBuffer {
@@ -3011,7 +3346,7 @@ func (a *sessionAgent) workaroundProviderMediaLimitations(messages []fantasy.Mes
 }
 
 // buildSummaryPrompt constructs the prompt text for session summarization.
-func buildSummaryPrompt(todos []session.Todo) string {
+func buildSummaryPrompt(todos []session.Todo, previousCheckpoint, transcriptPath string) string {
 	var sb strings.Builder
 	sb.WriteString("Provide a detailed summary of our conversation above. ")
 	// A summary that reads like an unchecked task list is the documented
@@ -3021,6 +3356,15 @@ func buildSummaryPrompt(todos []session.Todo) string {
 	sb.WriteString("Write it as a record of work already done: what was completed, what was decided and why, ")
 	sb.WriteString("and what is still outstanding. The assistant that resumes has this conversation behind the ")
 	sb.WriteString("summary and must not repeat work that is already finished.\n")
+
+	if previousCheckpoint != "" {
+		sb.WriteString("\n\n<previous_checkpoint>\n")
+		sb.WriteString(previousCheckpoint)
+		sb.WriteString("\n</previous_checkpoint>\n\n")
+		sb.WriteString("A model earlier in this session wrote the checkpoint above, and the messages it replaced are gone. ")
+		sb.WriteString("Carry forward everything in it that still matters, correct anything the conversation above contradicts, and drop only what has clearly been settled. ")
+		sb.WriteString("Do not compress it into a shorter restatement.\n")
+	}
 	if len(todos) > 0 {
 		sb.WriteString("\n## Current Todo List\n\n")
 		for _, t := range todos {
@@ -3029,6 +3373,11 @@ func buildSummaryPrompt(todos []session.Todo) string {
 		sb.WriteString("\nInclude these tasks and their statuses in your summary. ")
 		sb.WriteString("Completed tasks are context only; present only the tasks that are still pending as work ")
 		sb.WriteString("to continue. Instruct the resuming assistant to use the `todos` tool to keep tracking them.")
+	}
+	if transcriptPath != "" {
+		sb.WriteString("\n\nThe full text of the conversation being replaced is saved at:\n\n")
+		sb.WriteString(transcriptPath)
+		sb.WriteString("\n\nDo not copy that transcript into the checkpoint. Record its path so the next model can look something up verbatim, and prefer keeping exact identifiers, error strings, and file paths over paraphrasing them.")
 	}
 	return sb.String()
 }

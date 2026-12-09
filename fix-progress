@@ -1,0 +1,356 @@
+# crush-colab fix progress
+
+Last updated: 2026-12-09 (code complete, full offline test suite green, live
+Colab test passed on a fresh tunnel)
+
+## Update log
+
+- 2026-12-09: batch 1 (threshold) implemented. `Options.AutoSummarizeThreshold`
+  + `GetAutoSummarizeThreshold()` defaulting to 85, validation 1..99,
+  `option auto-summarize-threshold`, commit pass-through, `crush_info` output,
+  `schema.json`, and tests. `internal/agent/auto_summarize_test.go` updated to
+  the 85% numbers and to the method form.
+- 2026-12-09: batch 2 (truncation) implemented. `maxTruncationContinuations=3`,
+  `SessionAgentCall.truncated/truncationPrompt/truncationDepth`,
+  `truncationContinuationPrompt()`, and a bounded continuation block in `Run`
+  that marks the finish "Response continued". `finish_reason_test.go` updated:
+  `FinishReasonLength` now streams 1+N times.
+- 2026-12-09: batch 3 (post-compaction continuation) implemented. Continues on
+  `ToolUse`/`MaxTokens` even without tool calls.
+- 2026-12-09: batch 4 (compaction) implemented:
+  `internal/compaction` package with `Plan` (prefix-sum O(n), safe cut points),
+  `Estimate`, `Reserve`/`ShouldCompact`, `CheckpointOutputBudget`,
+  `Prune`, `WriteTranscript`, `Info` footer, `Body`/`ParseInfo`.
+  `summarize()` now prunes, merges the previous checkpoint, keeps a recent tail
+  verbatim, writes the displaced region under the data dir, and bounds its own
+  output tokens. `getSessionMessages()` rebuilds checkpoint+tail from the footer
+  `cut_message_id`, so no DB migration is needed. Session `PromptTokens` after
+  compaction now counts checkpoint + kept tail instead of 0.
+  Tests: `internal/compaction/compaction_test.go`;
+  `./internal/agent/ ./internal/config/ ./internal/shellconfig/
+  ./internal/compaction/` all pass.
+- Subagent fan-out was attempted but the provider returned "Free usage limit
+  reached" for all four children; doing the research inline instead.
+- 2026-12-09: model-switch compaction changed to always re-summarize a
+  meaningful session (>= 2k tokens), waiting for a busy turn to end instead of
+  dropping the request. Both `internal/workspace/app_workspace.go` and
+  `internal/backend/agent.go`. This is the "same chat, new model, compacted"
+  requirement.
+- 2026-12-09: Colab output budget raised in `internal/colab/probe.go` from
+  `min(cw/4, 8192)` to `min(cw/4, 32768)` with a 1024 floor. Test in
+  `internal/colab/max_output_test.go`. This is the direct fix for the
+  TRUNCATED screenshots from reasoning-heavy Qwen turns.
+- 2026-12-09: TUI input trap fixed in `internal/ui/model/ui.go`. A printable
+  key pressed while `uiFocusMain` now refocuses the editor and redelivers the
+  key, so typing and `/` work. `RunComplete` now closes and resolves stale
+  permission dialogs / question forms for the finished session
+  (`clearStaleSessionPrompts`). Accessors added to `dialog.Permissions` and
+  `dialog.QuestionForm`. Tests in `internal/ui/model/input_focus_test.go`.
+- 2026-12-09: `build.sh --all` now cross-builds
+  `windows/amd64` and `windows/arm64`. `GOOS=windows go build .` succeeds.
+- 2026-12-09: orchestration guidance added in
+  `internal/agent/orchestration.go`, appended only for Colab providers: a
+  single-slot server is told not to fan out for speed, multi-slot gets an
+  explicit subagent budget. Existing `agent` tool is a parallel tool and
+  `agent_dispatch` runs in the background, so this adapts Claude-style
+  orchestration to the server's real capacity. Test in
+  `internal/agent/orchestration_test.go`.
+- Passing: `go test` for compaction, config, shellconfig, colab, ui/dialog,
+  ui/model, workspace, backend, app, agent.
+- 2026-12-09: truncated summaries are rejected (`ErrSummaryIncomplete`), so a
+  partial checkpoint never becomes the session's only context. Ported from
+  upstream `d534499c`.
+- 2026-12-09: `compaction.Plan` now keeps a recent tail inside a single long
+  agentic turn (only one user message) by falling back to safe step
+  boundaries; `TailBudget` is capped at half a tiny window. Tests added.
+- 2026-12-09: truncation continuation tests added:
+  `internal/agent/truncation_continuation_test.go` proves one hidden
+  "Continue exactly where you stopped" message and the bounded 1+3 streams.
+- 2026-12-09: `build.sh --all` produced all six binaries and refreshed
+  `bin/*.gz`. `./build.sh --test` passes (vet + full `go test ./...`).
+- The first tunnel
+  `https://davis-breach-male-introductory.trycloudflare.com` was dead ("tunnel
+  no longer exists"). It was replaced by a fresh link and the live test then
+  passed; see "Live test results" below.
+- 2026-12-09: final full `./build.sh --test` (vet + `go test ./...`) passes.
+  Six binaries built: linux/darwin/windows on amd64+arm64, plus `.gz`
+  companions and the local `bin/crush-colab`.
+- 2026-12-09: docs updated (`README.md`, `docs/config/README.md`,
+  `docs/configuration/05-options.md`) for Windows, 85% configurable threshold,
+  keep-tail/prune/bounded-summary compaction, truncation continuation,
+  model-switch compaction, and orchestration slot guidance.
+- 2026-12-09: provider-side empty stops (`finish_reason=error` with no text,
+  reasoning, or tool calls) now get the same bounded continuation as a
+  truncation. A clean stop, content filter, or loop stop never continues.
+- 2026-12-09: fixed a default-threshold bug: `GetAutoSummarizeThreshold()`
+  returns 0 when unset so the agent keeps the built-in 85% *and* the
+  small-window floor; an explicit user percentage is still exact. `crush_info`
+  reports the effective 85%.
+- 2026-12-09: compaction transcript spill now writes the **unpruned** region,
+  so the path can recover exact output that pruning removed from the request.
+- 2026-12-09: `/connect` and `crush-colab model add/list/rm` were audited:
+  they already implement paste-to-connect, auto model detection, live status,
+  Ctrl+D remove with confirmation, remove-all-disconnected, `--all`,
+  `--noconnect --wait`, and 60-second auto-failover. No new code was needed
+  there; the README already documents them.
+
+## What this file is
+
+Running handoff tracker for the crush-colab reliability work. It records what
+was tried, what failed, what succeeded, exact file locations, and what to test
+next. Any AI or human should be able to resume from here without re-reading the
+whole conversation.
+
+Project root: `/mnt/shared/All-Projects/Github_Projects/Series-C/Colab-Crush`
+Product source: `crush-colab/`
+Upstream reference checkout: `crush/` (charmbracelet/crush, HEAD `6aa202d6`)
+
+## User objective (condensed)
+
+Long agentic tasks on a Colab-hosted llama.cpp server (small 30-40B models at
+IQ2/IQ1 quantisation, sometimes stronger models) must not:
+
+1. silently stop after about an hour, after compaction, after truncation, or
+   after a model load;
+2. lock the TUI input (typing or `/` stops working);
+3. get stuck in loops or context-overflow retry loops;
+4. lose the task after the context threshold or after switching models.
+
+Also required:
+
+- Compaction threshold 90% -> 85%, configurable.
+- Compaction must be faster, cheaper and more effective, especially for weak
+  quantised models. Model switch mid-chat must compact for the new model and
+  then continue.
+- Truncation (`FinishReasonLength` -> `TRUNCATED`) must auto-continue, bounded.
+- Cross-platform: Linux (all distros), latest macOS, Windows terminals. Build
+  and test binaries for all.
+- Preserve Crush's own theme and binary name `crush-colab`.
+- All background/work files stay in the directory where the user started
+  `crush-colab` (or a user-named directory).
+- Work only inside the project root. No writing outside it. Do not unzip
+  `Colab-Crush.zip`.
+- Ask the user for the Cloudflare link only at the very end (~99% done).
+
+## Confirmed root causes found so far
+
+### 1. Truncation ends the turn
+
+`internal/agent/agent.go`:
+- `turnFinish()` maps `fantasy.FinishReasonLength` to
+  `message.FinishReasonMaxTokens`.
+- `settleTurn()` (internal/agent/settle.go) writes
+  `truncatedToolCallResult` for half-written tool calls, then the turn ends.
+- Nothing queues a continuation. This matches the screenshot: "Thought for
+  4m31s", "To-Do 4/16", then `TRUNCATED - Response cut off at the token
+  limit` and no further work.
+
+Likely trigger: Colab `MaxOutput` defaults to
+`min(ContextWindow/4, 8192)` in `internal/colab/probe.go`. Qwen high-reasoning
+turns spend the whole 8192 on reasoning and get cut off.
+
+### 2. Compaction continuation is too narrow
+
+In `Run()` the post-compaction path only queues a continuation when
+`len(currentAssistant.ToolCalls()) > 0`. A compaction that stops a tool-less
+turn (or one whose last step was prose/reasoning) ends silently.
+
+### 3. Compaction is lossy and expensive
+
+Current `summarize()` summarizes the whole transcript, replaces it with one
+prose summary, does not keep recent turns verbatim, does not merge the previous
+checkpoint cleanly, and leaves summary `MaxOutputTokens` unset. On a nearly
+full small window the summary request itself can overflow. Each later
+compaction compresses a compression, which weak models then re-execute.
+
+### 4. TUI input can be swallowed
+
+`internal/ui/model/ui.go`:
+- When a dialog is open, all keys go to the dialog.
+- When `activeInline` is set and the editor is focused, all keys go to the
+  inline form.
+- When `uiFocusMain` is true, printable typing and `/` are ignored (only a few
+  shortcuts work), so the user sees a live session but cannot prompt.
+- `RunComplete` clears the pending turn but does not close stale permission
+  dialogs or question forms. Question notifications use lossy pubsub.
+
+### 5. Threshold is hard-coded at 90%
+
+`internal/agent/agent.go`: `autoSummarizeRatio = 0.9`,
+`autoSummarizeMinBuffer = 4096`, `autoSummarizeMaxBufferShare = 0.25`.
+No config/shell option exists in the fork.
+
+### 6. Model-switch compaction is conditional
+
+`internal/workspace/app_workspace.go` and `internal/backend/agent.go` only
+compact when the session is over 70% of the *new* model's window. Busy
+sessions defer to the turn's own threshold. This can hand a nearly-full session
+to a smaller model without compacting first.
+
+## Work completed
+
+- Read the user briefs and all screenshots; identified the failures above.
+- Inspected upstream commits:
+  - `589aecf2` configurable `auto-summarize-threshold` (eligible to port).
+  - `2d5e33f5` capped oversized tool results (eligible).
+  - `a80e4ccb` reasoning signature preservation (eligible).
+  - `feec0921` question interaction fix (eligible).
+  - `7c7e19cb` alt+enter newline for terminals sending ESC CR (eligible).
+  - `7fc7c182` + `ceea9cc1` + `ea9ef6e6` advanced compaction on
+    `origin/my-forked` (keep recent tail, merge checkpoint, transcript spill,
+    prune stale tool output, bounded checkpoint output). Not merged into
+    upstream main; available as a reference branch.
+- Confirmed the fork's Colab provider uses OpenAI-compatible wire type and
+  `internal/colab/probe.go` output default is the truncation trigger.
+- Confirmed hidden user messages already exist
+  (`message.WithHiddenUserMessage`, `TextContent.Hidden`).
+- No source edits had been made when this tracker was created.
+
+## Implementation batches (in order)
+
+1. **Threshold 85% + configurable** (in progress)
+   - `internal/config/config.go`: `AutoSummarizeThreshold *int` +
+     `GetAutoSummarizeThreshold()`.
+   - `internal/config/load.go`: validate 1..99.
+   - `internal/shellconfig/options.go`: `option auto-summarize-threshold 85`.
+   - `internal/agent/agent.go`: default 85% reserve, honour configured percent,
+     pass through options.
+   - `internal/agent/coordinator.go` and `agentic_fetch_tool.go`: pass through.
+   - `internal/agent/tools/crush_info.go`: report it.
+   - `schema.json`, docs, tests.
+
+2. **Truncation auto-continuation**
+   - `SessionAgentCall`: bounded truncation counter.
+   - Distinct hidden continuation prompt in `modelPrompt()`.
+   - Queue a continuation when the finish reason is `MaxTokens`, even with no
+     tool calls, before the turn is released.
+   - Do not double-queue when compaction already queued one.
+   - Tests: max-token finish queues exactly N continuations; cancellation and
+     content-filter do not.
+
+3. **Post-compaction continuation**
+   - Continue when `ToolUse` or `MaxTokens` even if no tool call is present.
+   - Keep bounded by `maxCompactionsPerTurn`.
+
+4. **Compaction rewrite** (port the good parts of `origin/my-forked`)
+   - New `internal/compaction` package: `Estimate`, `Plan` (O(n), prefix sums,
+     safe tool-call boundaries), `Reserve`, `ShouldCompact`,
+     `CheckpointOutputBudget`, transcript spill.
+   - Keep recent turns verbatim: add `summary_cut_message_id` to sessions,
+     migration, query changes, `getSessionMessages` view.
+   - Summarize only the displaced region, merge the previous checkpoint.
+   - Bound summary output to what the window can carry.
+   - Prune stale tool output from the sent view (view-only, never persisted).
+   - Generated footer with replaced/kept counts and transcript path.
+   - Faster: one pass estimates, no repeated full scans.
+
+5. **Model-switch compaction**
+   - Always compact when the new model's window cannot carry the current usage
+     plus its output budget; force compaction before the first turn on the new
+     model if the session is busy.
+   - Test that a switch mid-chat produces a compacted transcript for the new
+     model and the task continues.
+
+6. **TUI input traps**
+   - Typing or `/` while `uiFocusMain` refocuses the editor and inserts the key
+     instead of dropping it.
+   - Close stale permission/question UI on `RunComplete` for the finished
+     session.
+   - Add regression tests.
+
+7. **Cross-platform tools**
+   - Audit shell detection, path handling, command lookup, Windows suffixes,
+     shell quoting, background jobs.
+   - Add `windows/amd64` and `windows/arm64` to `build.sh`.
+   - Build all six binaries and smoke-test where possible (wine if available).
+
+8. **Colab output budget**
+   - Raise default `MaxOutput` from `min(ContextWindow/4, 8192)` to a larger
+     cap (for example `min(ContextWindow/4, 32768)`) while keeping a floor for
+     small windows.
+   - Tests.
+
+9. **Upstream ports**
+   - `2d5e33f5` capped tool results.
+   - `a80e4ccb` reasoning signatures.
+   - `feec0921` question interaction.
+   - `7c7e19cb` alt+enter.
+
+10. **Final**
+    - `./build.sh --test`, all cross builds, refresh `crush-colab/bin/`.
+    - Live Cloudflare test (ask user for link at ~99%).
+    - Finalize this file.
+
+## Failed hypotheses / things already ruled out
+
+- Not an upstream crush feature: upstream main has no truncation
+  auto-continuation. We must implement it.
+- A full rebase onto upstream is not appropriate: the fork has custom Colab
+  provider, custom continuation logic, accepted-run tracking, usage fallback,
+  and config changes. Port targeted commits instead.
+- `Extra/` and `Images/` are untracked at the project root, not part of the
+  product source.
+- The old `.crush/crush.db` and `.crush/logs/crush.log` in the workspace are
+  from Dec 7 and unrelated to the user's stuck session; they cannot reproduce
+  the stuck input.
+
+## Live test results (2026-12-09, fresh tunnel)
+
+Fresh tunnel `https://preparing-richmond-monitor-reproduction.trycloudflare.com`
+with `Qwen4-35B-A3B-Uncensored-AD-IQ2_XS`, `total_slots 1`, `n_ctx 196608`.
+
+- `crush-colab model add <url>` detected the model and
+  `model list` reported `ready · 657ms`, `context 192k · max out 32k · vision ·
+  effort low/high/xhigh/off`. Confirms the raised output cap and probe.
+- Basic agentic turn (`echo crush-live-ok` via the bash tool) succeeded.
+- **Truncation continuation, live:** with `COLAB_AGENT_MAX_OUTPUT=128`, a long
+  counting prompt hit `finish_reason=length` and the logs show three
+  continuations (`continuation=1..3 max_continuations=3`) before the bound,
+  exactly as designed. The turn did not stop silently.
+- **Compaction, live:** with `COLAB_AGENT_CONTEXT_WINDOW=24576` and a
+  two-file read task, a summary message was written
+  (`is_summary_message=1`, `finish=end_turn`), `summary_message_id` was set,
+  the footer carried `replaced_messages="4" replaced_tokens="7835"
+  kept_messages="1" cut_message_id="60eb41a8-..."` and a transcript path, and
+  the transcript file existed under `.test-crush2/compaction/...`. The next
+  turn reads the checkpoint plus the kept tail.
+- A deliberately tiny output budget on the summary request produced
+  `ErrSummaryIncomplete` and the turn continued uncompacted instead of losing
+  the conversation, which is the intended safeguard.
+- Summary output budget raised to 16k tokens (`MaxCheckpointTokens`) and the
+  summary system prompt appends Qwen's `/no_think`, so a reasoning model does
+  not spend the whole checkpoint budget thinking. The summary template now
+  tells the model to spend a fixed budget on decisions, identifiers and next
+  steps instead of transcript replay.
+
+All test artifacts under `.test-crush*` / `.test-servers.env` were deleted;
+they never touched the user's global config.
+
+## Current status: code complete, live test passed
+
+Everything below is implemented, tested offline, and the critical paths were
+exercised live on a real Colab tunnel (see above). No known blocker remains.
+
+Binary: `crush-colab/bin/crush-colab`, version `c40e2c71-dirty`.
+
+## How to test next
+
+- `cd crush-colab && go test ./internal/agent/... ./internal/config/...
+  ./internal/shellconfig/... ./internal/ui/...`
+- `cd crush-colab && ./build.sh --test`
+- `cd crush-colab && ./build.sh` then run `bin/crush-colab`.
+- Regression scenarios:
+  1. Force a low output cap on a Colab model, ask for a long answer, verify
+     the turn auto-continues and finishes.
+  2. Fill a session past 85%, verify compaction fires, the recent turns are
+     still present verbatim, and the task continues without a new prompt.
+  3. Switch from a large model to a small model mid-chat, verify compaction
+     happens for the new window and the task continues.
+  4. In `uiFocusMain` type text and `/`, verify the editor receives it.
+  5. Trigger a question/permission dialog, finish the run, verify keys are not
+     captured afterwards.
+
+## Where to begin if resuming cold
+
+Read this file, then `git -C crush-colab status`. Start with batch 1/2 if not
+done. The tracker should be updated every few minutes while work is active.

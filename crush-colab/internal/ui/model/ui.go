@@ -1102,6 +1102,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case pubsub.Event[notify.RunComplete]:
 		m.endPendingTurn(msg.Payload.SessionID)
+		m.clearStaleSessionPrompts(msg.Payload.SessionID)
 		if cmd := m.handlePlanHandoff(msg.Payload); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
@@ -3589,6 +3590,24 @@ func (m *UI) openAuthenticationDialogWithMethod(provider catwalk.Provider, model
 	return cmd
 }
 
+// isPrintableKey reports whether a key press carries text the user meant to
+// type, as opposed to a navigation key or a modifier chord.
+func isPrintableKey(msg tea.KeyPressMsg) bool {
+	if msg.Text == "" {
+		return false
+	}
+	if msg.Mod.Contains(tea.ModCtrl) || msg.Mod.Contains(tea.ModAlt) ||
+		msg.Mod.Contains(tea.ModMeta) || msg.Mod.Contains(tea.ModSuper) {
+		return false
+	}
+	for _, r := range msg.Text {
+		if !unicode.IsPrint(r) {
+			return false
+		}
+	}
+	return true
+}
+
 func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 	var cmds []tea.Cmd
 
@@ -4060,8 +4079,16 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 			default:
 				if ok, cmd := m.chat.HandleKeyMsg(msg); ok {
 					cmds = append(cmds, cmd)
-				} else {
-					handleGlobalKeys(msg)
+				} else if !handleGlobalKeys(msg) && isPrintableKey(msg) {
+					// Typing while the chat has focus used to disappear: the
+					// session looked alive but nothing reached the editor, and
+					// even "/" did nothing. Treat a printable key as an intent
+					// to type, move focus to the editor, and redeliver the same
+					// key so it is inserted (or opens the command palette).
+					m.focus = uiFocusEditor
+					m.sidebarScrollbarVisible = false
+					m.chat.Blur()
+					cmds = append(cmds, m.textarea.Focus(), func() tea.Msg { return msg })
 				}
 			}
 		case uiFocusSidebar:
@@ -6534,6 +6561,34 @@ func (m *UI) openBatchFormDialog(batch question.Request) bool {
 // is stale regardless of BatchID.
 func (m *UI) handleQuestionNotification(_ question.Notification) {
 	if _, ok := m.activeInline.(*dialog.QuestionForm); ok {
+		m.activeInline = nil
+		m.textarea.Focus()
+		m.updateLayoutAndSize()
+	}
+}
+
+// clearStaleSessionPrompts resolves and closes any permission or question UI
+// still open for a session whose turn just ended. Question and permission
+// notifications are lossy, so the authoritative completion event is the safe
+// place to do this: otherwise the dialog keeps every key for a request whose
+// turn is over, and the user cannot type. The request is resolved (deny /
+// cancel) as well as closed, so the agent is not left waiting on a prompt no
+// one can see.
+func (m *UI) clearStaleSessionPrompts(sessionID string) {
+	if sessionID == "" {
+		return
+	}
+	if perm, ok := m.dialog.Dialog(dialog.PermissionsID).(*dialog.Permissions); ok &&
+		perm.SessionID() == sessionID {
+		if ws := m.com.Workspace; ws != nil {
+			ws.PermissionDeny(perm.Request())
+		}
+		m.dialog.CloseDialog(dialog.PermissionsID)
+	}
+	if form, ok := m.activeInline.(*dialog.QuestionForm); ok && form.SessionID() == sessionID {
+		if ws := m.com.Workspace; ws != nil && form.BatchID != "" {
+			ws.QuestionCancel(form.BatchID)
+		}
 		m.activeInline = nil
 		m.textarea.Focus()
 		m.updateLayoutAndSize()

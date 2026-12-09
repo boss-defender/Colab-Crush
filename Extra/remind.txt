@@ -1,0 +1,34 @@
+now I want another feature
+while I am on chat I can add model url and model will be auto detected
+
+/connect
+it will show all url availabe and also a box in the bottom : paste url here
+then I will paste url and boom it will test and connected
+But it will not jump to this model untill I change from /model
+or if current model expire for 1 minute , then it will test another one and jump to that
+
+also add remove feature
+like colab-cli model rm link
+or in chat , /connect it will show all url and its model name with indicator status of whethere it can be reachable or not 
+then I can use arrow key from my keyboad and press enter to select options: 1) delete this url 2) cancel or simply ctrl+d with confirmation system can able to remove 
+
+also colab-cli model list
+
+it will show all url and its model name with indicator status of whethere it can be reachable or no
+and colab-cli model rm link or colab-cli model add link
+
+also add another feature
+colab-cli model rm  --all
+colab-cli model rm --noconnect
+--all means all connected url and its model
+--noconnect means remove only those which has has no connection for at least 10 seconds
+
+
+also in chat : 
+/connect
+in the end there willl be options like remove all disconnected url and its model
+
+also update README.md
+
+
+however improve all features

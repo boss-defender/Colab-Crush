@@ -1,0 +1,40 @@
+Orchestration in Claude means coordinating tasks, tools, and multiple AI agents or subagents so complex work runs in sequence or in parallel instead of all inside one single prompt. Rather than relying on one back-and-forth chat to do everything, Claude (or a workflow script/harness) breaks a big job down, assigns pieces, passes state or results, and checks progress.
+
+How It Works in Claude
+
+• Claude as the coordinator: In standard setups or with subagents, Claude acts as the orchestrator—deciding turn by turn what subagents or tools to call next, with intermediate results flowing into the context window.
+• Orchestration mode & skills: You can use session-level orchestration patterns or "orchestrator skills" that grant standing consent to fan work out to parallel subagents or wire child skills together with conditional logic and error handling.
+• Dynamic workflows & team setups: In Claude Code and engineering workflows, orchestration can move into scripts or multi-agent teams—handling dozens to hundreds of parallel tasks, isolated git branches, automated test gates, or keeping intermediate noise out of Claude's main context window.
+
+Common Usage Examples
+
+• Parallel codebase research or refactoring: Splitting a large repository audit or migration across multiple subagents working in parallel, then combining their findings.
+• Multi-step pipelines with checks: Having one step plan or write code, another run tests or adversarial checks, and another fix failures before finishing.
+• Team-scale coding: Coordinating several Claude Code sessions across shared plans, isolated branches, and quality gates so agents don't overwrite each other's work.
+
+
+
+
+
+
+
+
+
+
+
+add this Orchestrating from claude
+
+claude is in omarchy system 
+you can use /omarchy skill to find claude source code
+
+or you can look for github repo or trusted sites for source code 
+for this Orchestrating  features
+
+if crush has already something similar to Orchestrating then compare which is actually best and then add best to our new crush-cli-colab
+
+Orchestrating is not skill , it just feature which is automatic in claude to make ai agent work in parallel only when it necessary or only when it suitable, not always .... chose which best among claude vs crush Orchestrating…however       
+ 
+
+ continue                                                                                                                           
+make it perfect, double check everything
+

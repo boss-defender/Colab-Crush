@@ -12,16 +12,20 @@ crush-colab/artifacts/
 crush-colab/tmp/
 crush-colab/.toolchain/
 
-# ── Reference checkout ───────────────────────────────────────────────────────
+# ── Reference checkouts ──────────────────────────────────────────────────────
 # Pristine upstream crush source, used as a diff reference while building
-# crush-colab. crush-colab/ is the fork that ships; this is not published.
+# crush-colab. crush-colab/ is the fork that ships; these are not published.
 crush-main/
+crush/
 
-# ── Local working notes ──────────────────────────────────────────────────────
-next.txt
-reminder.txt
-loop_issues.txt
-claude-Orchestrating.txt
+# ── Personal files ───────────────────────────────────────────────────────────
+# Local screenshots, not part of the project.
+Images/
+
+# ── Snapshot archive ─────────────────────────────────────────────────────────
+# 6.08 GiB, over GitHub's 2 GB per-file LFS cap, so it is committed split into
+# <2 GB parts (Colab-Crush.zip.part*) instead. Keep the whole file out of git.
+Colab-Crush.zip
 
 # ── Defaults ─────────────────────────────────────────────────────────────────
 .DS_Store

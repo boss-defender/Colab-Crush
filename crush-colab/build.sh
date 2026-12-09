@@ -3,7 +3,7 @@
 #
 # Usage:
 #   ./build.sh                 # build ./bin/crush-colab for this machine
-#   ./build.sh --all           # cross-compile linux+macos, amd64+arm64
+#   ./build.sh --all           # cross-compile linux+macos+windows, amd64+arm64
 #   ./build.sh --install       # build, then install to ~/.local/bin
 #   ./build.sh --test          # go vet + unit tests
 #
@@ -68,6 +68,8 @@ case "${1:-}" in
     build_one linux  arm64 "$OUT/crush-colab-linux-arm64"
     build_one darwin amd64 "$OUT/crush-colab-darwin-amd64"
     build_one darwin arm64 "$OUT/crush-colab-darwin-arm64"
+    build_one windows amd64 "$OUT/crush-colab-windows-amd64.exe"
+    build_one windows arm64 "$OUT/crush-colab-windows-arm64.exe"
     ;;
   --test)
     vet

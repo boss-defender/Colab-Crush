@@ -238,6 +238,13 @@ func (*Permissions) ID() string {
 	return PermissionsID
 }
 
+// SessionID is the session whose turn asked for this permission.
+func (p *Permissions) SessionID() string { return p.permission.SessionID }
+
+// Request returns the permission request so a caller can resolve it when the
+// turn that asked has already ended.
+func (p *Permissions) Request() permission.PermissionRequest { return p.permission }
+
 // ToolCallID returns the tool call ID associated with this dialog's
 // permission request.
 func (p *Permissions) ToolCallID() string {

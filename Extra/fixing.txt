@@ -1,0 +1,60 @@
+this colab-crush is influenced from crush cli 
+github link : https://github.com/charmbracelet/crush.git
+folder already downloaded: /mnt/shared/All-Projects/Github_Projects/Series-C/Colab-Crush/crush/
+
+just a little twist that it can now use model from cloud flare link , where model was running in google colab T4 gpu . 
+
+now analyze the whole dir : /mnt/shared/All-Projects/Github_Projects/Series-C/Colab-Crush/
+
+read every file , don't unzip any zip file, 
+
+your working dir : /mnt/shared/All-Projects/Github_Projects/Series-C/Colab-Crush/
+
+you can't go outside of this dir , you can't put any file  outside of this dir, all your work stay here, 
+but you can go outside of this dir only for analyzing ,reading purpose , 
+also you can copy folders / files outside of this dir and paste in your working dir for work if it is necessary , ( only copy ) 
+you can do deep research online 
+you can download any tools or files from github or any trusted sources 
+
+
+what the issues : 
+
+this colab-crush project is working as I expected , but I face several issues while I run long time consuming task. 
+
+1) I gave it long task which might take 5-6 hours. 
+I see after 1 hour , it stucked. I can't even prompt "continue". "/" also don't work , meanwhile I see colab was running well and cloud flare link respond properly
+I also observed it was doing to do list. 
+you can analyze images: /mnt/shared/All-Projects/Github_Projects/Series-C/Colab-Crush/Images/ all images here. 
+it should keep continuing by compacting when it hits 90% , 
+well , I think you should make it now 85% for better , yes make it 85% now. 
+
+
+2) I am not sure , I just want to know if colab-crush can do it properly , that is : 
+if I switch model in middle of general chat or , small to long time project or task , it should compact the whole thing in proper , efficient , effective way so that it know the context well and work on , 
+so look if this working properly or not
+
+3) when you analyze whole dir , you will realize , this colab-crush has so many features , some features are added , so your task if they has any bugs or issues , 
+and double check and look for any other possible issues and bugs , maybe you need to fix them too . 
+and yes, loop issues , sudden stop , out of context , long time job auto stopped, stopped after compacting etc all other issues should be fixed. 
+
+
+
+
+remember , crush-colab is make for all linux distros, ( deb , arm , arch, rpm etc ) and latest mac for now , 
+it should also work in windows terminal too . 
+make this project more compatible , more bugs free 
+
+
+
+
+don't forget to update fix-progress , where you keep track your fixing . so that if I move this project to another ai agent or human agent , they can understand everything properly and also understand where they should begin , what to do next , what to test next , all your fails , success , technichal details will be here 
+and you should update it at least every 5 minutes 
+yes keep it mind every 5 minutes .
+
+feel free to ask user if you have any questions or doubt
+
+finally update all executable file properly in bin directory , test properly 
+berfore giving last final test ask user for cloudflare link , only at very end of the test , while 99% done
+improve overall performance
+double check for any issues or bugs 
+make it perfect

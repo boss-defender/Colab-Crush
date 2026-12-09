@@ -52,7 +52,8 @@ func TestSummarizeRecordsTruncatedSummary(t *testing.T) {
 	require.NoError(t, err)
 	_, err = sa.Run(t.Context(), SessionAgentCall{SessionID: sess.ID, Prompt: "hi"})
 	require.NoError(t, err)
-	require.NoError(t, sa.Summarize(t.Context(), sess.ID, sa.Model(), nil, nil))
+	err = sa.Summarize(t.Context(), sess.ID, sa.Model(), nil, nil)
+	require.ErrorIs(t, err, ErrSummaryIncomplete)
 
 	msgs, err := env.messages.List(t.Context(), sess.ID)
 	require.NoError(t, err)
@@ -65,6 +66,35 @@ func TestSummarizeRecordsTruncatedSummary(t *testing.T) {
 	require.NotNil(t, summary, "compaction must leave a summary message")
 	require.Equal(t, message.FinishReasonMaxTokens, summary.FinishReason(),
 		"a truncated summary says so instead of pretending the turn ended")
+
+	sess, err = env.sessions.Get(t.Context(), sess.ID)
+	require.NoError(t, err)
+	require.Empty(t, sess.SummaryMessageID,
+		"a truncated summary must not become the active summary")
+}
+
+// TestSummarizeTruncatedKeepsOriginalTranscript goes one step further than the
+// row check: the next turn must still be able to read the original messages.
+func TestSummarizeTruncatedKeepsOriginalTranscript(t *testing.T) {
+	t.Parallel()
+	env := testEnv(t)
+	large := &finishReasonModel{finishStreamModel: finishStreamModel{text: "a summary that stops"}, reason: fantasy.FinishReasonLength}
+	small := &finishStreamModel{text: "title"}
+	sa := testSessionAgent(env, large, small, "system").(*sessionAgent)
+
+	sess, err := env.sessions.Create(t.Context(), "session")
+	require.NoError(t, err)
+	_, err = sa.Run(t.Context(), SessionAgentCall{SessionID: sess.ID, Prompt: "hi"})
+	require.NoError(t, err)
+	require.ErrorIs(t, sa.Summarize(t.Context(), sess.ID, sa.Model(), nil, nil), ErrSummaryIncomplete)
+
+	sess, err = env.sessions.Get(t.Context(), sess.ID)
+	require.NoError(t, err)
+	history, err := sa.getSessionMessages(t.Context(), sess)
+	require.NoError(t, err)
+	require.NotEmpty(t, history)
+	require.Equal(t, "hi", history[0].Content().Text,
+		"the next turn still sees the original conversation")
 }
 
 // TestFinishReasonMapping locks in the OnStepFinish mapping: the
@@ -79,11 +109,14 @@ func TestFinishReasonMapping(t *testing.T) {
 		reason      fantasy.FinishReason
 		want        message.FinishReason
 		wantMessage bool
+		wantStreams int32
 	}{
-		{"length maps to max_tokens", fantasy.FinishReasonLength, message.FinishReasonMaxTokens, false},
-		{"error maps to error", fantasy.FinishReasonError, message.FinishReasonError, true},
-		{"other maps to error", fantasy.FinishReasonOther, message.FinishReasonError, true},
-		{"stop maps to end_turn", fantasy.FinishReasonStop, message.FinishReasonEndTurn, false},
+		// A truncated response is continued, bounded, instead of ending the
+		// turn silently: the first request plus maxTruncationContinuations.
+		{"length maps to max_tokens", fantasy.FinishReasonLength, message.FinishReasonMaxTokens, false, maxTruncationContinuations + 1},
+		{"error maps to error", fantasy.FinishReasonError, message.FinishReasonError, true, 1},
+		{"other maps to error", fantasy.FinishReasonOther, message.FinishReasonError, true, 1},
+		{"stop maps to end_turn", fantasy.FinishReasonStop, message.FinishReasonEndTurn, false, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -113,8 +146,8 @@ func TestFinishReasonMapping(t *testing.T) {
 			require.Equal(t, tc.want, finish.Reason)
 			require.Equal(t, "partial", asst.Content().Text,
 				"streamed content up to the early stop is kept")
-			require.EqualValues(t, 1, large.streams.Load(),
-				"an abnormal finish is not retried")
+			require.EqualValues(t, tc.wantStreams, large.streams.Load(),
+				"the turn's stream count")
 			if tc.wantMessage {
 				require.NotEmpty(t, finish.Message,
 					"error-like finishes carry a banner title")
