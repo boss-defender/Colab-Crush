@@ -34,8 +34,14 @@ ehthumbs.db
 Thumbs.db
 *.log
 
-# Binary output directory
-/bin/
+# Binary output directory. Raw build output stays out of git; the shipped
+# prebuilt binaries in bin/ are committed — the four platform builds through Git
+# LFS, and their .gz copies as ordinary files so a plain clone still has usable
+# bytes even without git-lfs installed.
+/bin/*
+!/bin/*.gz
+!/bin/crush-colab-linux-*
+!/bin/crush-colab-darwin-*
 /dist/
 
 # Local environment variables

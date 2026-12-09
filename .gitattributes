@@ -1,1 +1,5 @@
 Colab-Crush.zip filter=lfs diff=lfs merge=lfs -text
+crush-colab/bin/crush-colab-linux-arm64 filter=lfs diff=lfs merge=lfs -text
+crush-colab/bin/crush-colab-darwin-amd64 filter=lfs diff=lfs merge=lfs -text
+crush-colab/bin/crush-colab-darwin-arm64 filter=lfs diff=lfs merge=lfs -text
+crush-colab/bin/crush-colab-linux-amd64 filter=lfs diff=lfs merge=lfs -text
