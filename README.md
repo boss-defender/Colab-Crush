@@ -6,15 +6,14 @@ Linux or macOS. One line — downloads the prebuilt binary for your architecture
 `install.sh`, then installs it. No Go, Node or other dependencies.
 
 ```bash
-mkdir -p crush-colab/bin && cd crush-colab && base=https://github.com/boss-defender/Colab-Crush/raw/main/crush-colab && dl() { if command -v wget >/dev/null 2>&1; then wget -q -O "$1" "$2"; else curl -fsSL -o "$1" "$2"; fi; } && dl install.sh "$base/install.sh" && dl bin/crush-colab "$base/bin/crush-colab-$(uname -s | tr A-Z a-z)-$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')" && chmod +x install.sh bin/crush-colab && bash install.sh --binary
+mkdir -p crush-colab/bin && cd crush-colab && base=https://github.com/boss-defender/Colab-Crush/raw/main/crush-colab && curl -fsSL -o install.sh "$base/install.sh" && curl -fsSL -o bin/crush-colab "$base/bin/crush-colab-$(uname -s | tr A-Z a-z)-$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')" && chmod +x install.sh bin/crush-colab && bash install.sh --binary
 ```
 
 That installs `crush-colab` into `~/.local/bin/crush-colab`. Use
 `bash install.sh --binary --prefix /some/dir` to install somewhere else.
 
 Prebuilt binaries ship for `linux/amd64`, `linux/arm64`, `darwin/amd64` and
-`darwin/arm64`; the one-line command picks the right one from `uname`, and uses
-`wget` when it is installed and `curl` otherwise.
+`darwin/arm64`; the one-line command picks the right one from `uname`.
 
 Then start your Colab notebook, copy the `trycloudflare` URL, and:
 
