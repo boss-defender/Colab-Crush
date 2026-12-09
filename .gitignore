@@ -7,7 +7,7 @@
 
 # ── crush-colab build outputs and caches ─────────────────────────────────────
 crush-colab/.build/
-crush-colab/bin/
+
 crush-colab/artifacts/
 crush-colab/tmp/
 crush-colab/.toolchain/
