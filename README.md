@@ -6,7 +6,14 @@ Linux or macOS. One line — downloads the prebuilt binary for your architecture
 `install.sh`, then installs it. No Go, Node or other dependencies.
 
 ```bash
-mkdir -p crush-colab/bin && cd crush-colab && base=https://github.com/boss-defender/Colab-Crush/raw/main/crush-colab && curl -fsSL -o install.sh "$base/install.sh" && curl -fsSL -o bin/crush-colab "$base/bin/crush-colab-$(uname -s | tr A-Z a-z)-$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')" && chmod +x install.sh bin/crush-colab && bash install.sh --binary
+# create the folder, grab install.sh and the binary for this machine, install
+mkdir -p crush-colab/bin && cd crush-colab \
+  && base=https://github.com/boss-defender/Colab-Crush/raw/main/crush-colab \
+  && curl -fsSL -o install.sh "$base/install.sh" \
+  && curl -fsSL -o bin/crush-colab \
+       "$base/bin/crush-colab-$(uname -s | tr A-Z a-z)-$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')" \
+  && chmod +x install.sh bin/crush-colab \
+  && bash install.sh --binary
 ```
 
 That installs `crush-colab` into `~/.local/bin/crush-colab`. Use
