@@ -7,14 +7,16 @@ Linux or macOS. One line — downloads the prebuilt binary for your architecture
 
 ```bash
 # create the folder, grab install.sh and the binary for this machine, install
-mkdir -p crush-colab/bin && cd crush-colab \
-  && base=https://github.com/boss-defender/Colab-Crush/raw/main/crush-colab \
-  && curl -fsSL -o install.sh "$base/install.sh" \
-  && curl -fsSL -o bin/crush-colab \
-       "$base/bin/crush-colab-$(uname -s | tr A-Z a-z)-$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')" \
-  && chmod +x install.sh bin/crush-colab \
-  && bash install.sh --binary
+mkdir -p crush-colab/bin && cd crush-colab &&
+  curl -fsSL -o install.sh "https://github.com/boss-defender/Colab-Crush/raw/main/crush-colab/install.sh" &&
+  curl -fsSL -o bin/crush-colab "https://github.com/boss-defender/Colab-Crush/raw/main/crush-colab/bin/crush-colab-$(uname -s | tr A-Z a-z)-$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')" &&
+  chmod +x install.sh bin/crush-colab &&
+  bash install.sh --binary
 ```
+
+Paste it into **bash, zsh or fish** — it uses only syntax all three accept, and
+every line ends with `&&`, so a truncated paste stops instead of running half of
+it.
 
 That installs `crush-colab` into `~/.local/bin/crush-colab`. Use
 `bash install.sh --binary --prefix /some/dir` to install somewhere else.
