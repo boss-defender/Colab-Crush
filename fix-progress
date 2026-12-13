@@ -5,6 +5,11 @@ offline test suite green; live tunnel probed, no chat sent)
 
 ## Update log
 
+- 2026-12-13: `bin/` rebuilt at clean version `v1.0.0-3-g529e6e6` and
+  re-uploaded. The first upload carried the fix but was stamped
+  `v1.0.0-2-gbdf744f-dirty` (an intermediate, since-amended commit), so
+  it read as an old build. Fresh-run checks on the rebuilt binaries
+  pass (no provider picker; new `run` error text present).
 - 2026-12-13: live retest on a fresh tunnel passed (server was down
   during the first push, up again later): `model add`/`model list`
   ready in 1437ms (`Qwen4-35B-A3B-Ora-2.6bpw`, 192k context), one-shot

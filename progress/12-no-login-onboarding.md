@@ -61,3 +61,9 @@ dialog on Ctrl+L, `ShouldOnboard()` and the proto field, the
   `internal/app`; passed 3x isolated and on the full re-run.)
 - `crush-colab/bin/` rebuilt for linux/darwin/windows on amd64+arm64,
   plus the local `bin/crush-colab` and every `.gz` companion.
+- Rebuilt once more at the clean version stamp `v1.0.0-3-g529e6e6`
+  (the first upload was stamped `v1.0.0-2-gbdf744f-dirty` from an
+  intermediate amended commit, so it looked like an old build) and
+  re-uploaded; `--version`, the fresh `run` error text, and a fresh
+  pty run (landing header shows the new version, no provider picker)
+  all verified on the rebuilt binaries.
