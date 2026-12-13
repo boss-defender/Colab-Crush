@@ -166,6 +166,17 @@ Details in `../progress/10-final-pass.md` and `../progress/11-audit.md`.
 
 ---
 
+## Phase 8 — No provider login on a fresh run (2026-12-13)
+Details in `../progress/12-no-login-onboarding.md`.
+- [x] Remove the forced provider sign-in onboarding from `ui.New()`: a fresh
+      install lands in the normal TUI instead of the models/sign-in dialog
+- [x] Connect to Google Colab later from the landing view (Ctrl+P →
+      "Connect a Colab Server") or with `model add`; both verified
+- [x] `run` no-provider error points at `model add`, not interactive setup
+- [x] `./build.sh --test` green; `bin/` rebuilt for all platforms (+ `.gz`)
+
+---
+
 ## Open questions for the user
 - (none blocking)
 

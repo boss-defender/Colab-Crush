@@ -1,6 +1,20 @@
 # crush-colab — status
 
-Last updated: 2026-12-08 · HEAD `dbb2856`, working tree clean
+Last updated: 2026-12-13
+
+## 2026-12-13 — no provider login on a fresh run
+
+A fresh `crush-colab` no longer opens upstream's provider sign-in
+onboarding. `ui.New()` (`internal/ui/model/ui.go`) skips the
+`uiOnboarding` state entirely: the TUI lands on the normal landing view
+whether or not anything is configured, and a Colab server is connected
+later from inside it (Ctrl+P → "Connect a Colab Server", or
+`crush-colab model add <url>` from the shell). `run` still refuses to run
+with no provider, but its error now points at `model add`. Nothing else
+changed: `login`/`logout`, Ctrl+L models, and the project-initialize
+prompt behave as before. Details and evidence:
+`../progress/12-no-login-onboarding.md`. `./build.sh --test` green;
+`bin/` rebuilt for linux/darwin/windows (amd64+arm64) plus `.gz` copies.
 
 **Third pass (this round) — read `../progress/10-final-pass.md` and
 `../progress/11-audit.md`.** Every drill was re-run against the current binary

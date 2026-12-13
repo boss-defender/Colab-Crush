@@ -733,13 +733,14 @@ func New(com *common.Common, initialSessionID string, continueLast bool) *UI {
 
 	desiredState := uiLanding
 	desiredFocus := uiFocusEditor
-	// Onboard while nothing can serve a request: that includes the case
-	// where every configured provider is waiting on a sign-in, so the
-	// picker still lists their models and selecting one opens the sign-in.
-	if com.Workspace.ShouldOnboard() || !com.Config().HasUsableSelection() {
-		desiredState = uiOnboarding
-	} else if n, _ := com.Workspace.ProjectNeedsInitialization(); n {
-		desiredState = uiInitialize
+	// crush-colab never forces the upstream provider sign-in onboarding:
+	// a fresh install lands in the normal TUI, and a Google Colab server
+	// is connected later from there with /connect. The project
+	// initialization prompt keeps its existing reachability.
+	if !com.Workspace.ShouldOnboard() && com.Config().HasUsableSelection() {
+		if n, _ := com.Workspace.ProjectNeedsInitialization(); n {
+			desiredState = uiInitialize
+		}
 	}
 
 	// set initial state

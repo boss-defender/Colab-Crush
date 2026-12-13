@@ -131,6 +131,10 @@ vision support and reasoning levels are filled in for you. It also makes the
 Colab model the default selection, so a fresh install with one working tunnel
 opens ready to chat.
 
+Running `crush-colab` before adding any server also works: there is no
+provider sign-in to get through — the TUI opens normally, and you connect a
+Colab server later with Ctrl+P → **Connect a Colab Server** (`/connect`).
+
 Then just talk to it:
 
 ```

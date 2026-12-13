@@ -1,9 +1,29 @@
 # crush-colab fix progress
 
-Last updated: 2026-12-09 (code complete, full offline test suite green, live
-Colab test passed on a fresh tunnel)
+Last updated: 2026-12-13 (fresh-run provider-login onboarding removed; full
+offline test suite green; live tunnel probed, no chat sent)
 
 ## Update log
+
+- 2026-12-13: fresh-run provider login removed. `internal/ui/model/ui.go`
+  `New()` no longer enters `uiOnboarding` (and so no longer auto-opens the
+  models/sign-in dialog) when nothing is configured or usable: a fresh
+  install lands in the normal TUI, and a Google Colab server is connected
+  later with Ctrl+P → "Connect a Colab Server" (`/connect`) or
+  `crush-colab model add <url>`. The project-initialize prompt keeps its
+  existing reachability, and `login`/`logout`, the models dialog (Ctrl+L),
+  `ShouldOnboard()` and the proto field are all unchanged.
+  `internal/cmd/run.go`'s no-provider error now points at
+  `crush-colab model add <url>` instead of the removed interactive setup.
+  Verified: fresh pty run (before: "To start, let's choose a provider and
+  model."; after: landing view, `/connect` paste box with zero servers),
+  isolated `model add`/`model list` against the live tunnel (Qwen4-35B-
+  A3B-Uncensored-AD-IQ2_XS, 160k context, ready 687ms; no chat turn sent —
+  the tunnel was in use by another agent), and `./build.sh --test` green
+  (79 packages ok; one unrelated timing flake in `internal/app` on the
+  first run passed isolated 3x and on the full re-run). See
+  `progress/12-no-login-onboarding.md`. Binaries in `crush-colab/bin/`
+  rebuilt for all platforms from the committed tree.
 
 - 2026-12-09: batch 1 (threshold) implemented. `Options.AutoSummarizeThreshold`
   + `GetAutoSummarizeThreshold()` defaulting to 85, validation 1..99,

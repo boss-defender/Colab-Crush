@@ -122,7 +122,7 @@ crush run --continue "Follow up on your last response"
 			event.AppInitialized()
 
 			if !ws.Config.IsConfigured() {
-				return fmt.Errorf("no providers configured - please run 'crush' to set up a provider interactively")
+				return fmt.Errorf("no providers configured - add a Google Colab server first with 'crush-colab model add <url>'")
 			}
 
 			clientWs := workspace.NewClientWorkspace(c, *ws)
@@ -159,7 +159,7 @@ crush run --continue "Follow up on your last response"
 		event.AppInitialized()
 
 		if !ws.Config().IsConfigured() {
-			return fmt.Errorf("no providers configured - please run 'crush' to set up a provider interactively")
+			return fmt.Errorf("no providers configured - add a Google Colab server first with 'crush-colab model add <url>'")
 		}
 
 		if verbose {

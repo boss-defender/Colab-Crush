@@ -16,6 +16,7 @@ can pick the project up without the conversation that produced it.
 | `09-hardening.md` | second pass: four adversarial audits and every fix |
 | `10-final-pass.md` | **third pass: re-verification, the tool-less loop bug, the broken mocks** |
 | `11-audit.md` | independent audit of the fork's own diff and what came of it |
+| `12-no-login-onboarding.md` | fresh runs no longer force a provider sign-in; Colab is connected later via `/connect` |
 
 ## State in one paragraph
 
