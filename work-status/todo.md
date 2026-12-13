@@ -174,6 +174,7 @@ Details in `../progress/12-no-login-onboarding.md`.
       "Connect a Colab Server") or with `model add`; both verified
 - [x] `run` no-provider error points at `model add`, not interactive setup
 - [x] `./build.sh --test` green; `bin/` rebuilt for all platforms (+ `.gz`)
+- [x] Live retest on a fresh tunnel: chat `LIVE-OK`, bash tool `TOOL-OK-123`
 
 ---
 

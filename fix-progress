@@ -5,6 +5,11 @@ offline test suite green; live tunnel probed, no chat sent)
 
 ## Update log
 
+- 2026-12-13: live retest on a fresh tunnel passed (server was down
+  during the first push, up again later): `model add`/`model list`
+  ready in 1437ms (`Qwen4-35B-A3B-Ora-2.6bpw`, 192k context), one-shot
+  chat returned exactly `LIVE-OK`, and a local bash-tool `echo`
+  returned exactly `TOOL-OK-123`. See `progress/12-no-login-onboarding.md`.
 - 2026-12-13: fresh-run provider login removed. `internal/ui/model/ui.go`
   `New()` no longer enters `uiOnboarding` (and so no longer auto-opens the
   models/sign-in dialog) when nothing is configured or usable: a fresh

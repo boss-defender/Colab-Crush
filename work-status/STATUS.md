@@ -15,6 +15,9 @@ changed: `login`/`logout`, Ctrl+L models, and the project-initialize
 prompt behave as before. Details and evidence:
 `../progress/12-no-login-onboarding.md`. `./build.sh --test` green;
 `bin/` rebuilt for linux/darwin/windows (amd64+arm64) plus `.gz` copies.
+Live retest on a fresh tunnel later the same day also passed: chat
+returned exactly `LIVE-OK` and a local bash-tool echo returned exactly
+`TOOL-OK-123`.
 
 **Third pass (this round) — read `../progress/10-final-pass.md` and
 `../progress/11-audit.md`.** Every drill was re-run against the current binary

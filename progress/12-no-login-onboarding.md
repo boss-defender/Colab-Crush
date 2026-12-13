@@ -50,6 +50,12 @@ dialog on Ctrl+L, `ShouldOnboard()` and the proto field, the
   agent, so probe-only — no chat turn sent): `model add` +
   `model list` → `Qwen4-35B-A3B-Uncensored-AD-IQ2_XS`, ready 687ms,
   context 160k, max out 32k, effort low/high/xhigh/off.
+- Live retest on a fresh tunnel (2026-12-13, after the server came back):
+  `model add`/`model list` → `Qwen4-35B-A3B-Ora-2.6bpw`, ready 1437ms,
+  context 192k, max out 32k, effort low/high/xhigh/off. One-shot
+  `run --reasoning-effort low` chat returned exactly `LIVE-OK`, and a
+  bash-tool prompt (`echo TOOL-OK-123`) returned exactly `TOOL-OK-123`
+  from the local shell. Isolated servers file; no errors.
 - `./build.sh --test`: green, 79 packages ok. (First full run had one
   unrelated timing flake, `TestSetupSubscriber_NormalFlow` in
   `internal/app`; passed 3x isolated and on the full re-run.)
